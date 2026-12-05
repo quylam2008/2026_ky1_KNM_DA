@@ -169,10 +169,6 @@ public class InstalledAppsPlugin extends Plugin {
     public void startFocusAppMonitoring(PluginCall call) {
         JSArray apps = call.getArray("apps");
         int durationSeconds = call.getInt("durationSeconds", 0);
-        if (apps == null || apps.length() == 0) {
-            resolveMonitorStart(call, false, "Thêm ứng dụng vào vùng Đỏ hoặc Vàng để bật nhắc nhở.");
-            return;
-        }
         if (durationSeconds <= 0) {
             call.reject("Thời lượng phiên tập trung không hợp lệ.");
             return;
@@ -184,34 +180,36 @@ public class InstalledAppsPlugin extends Plugin {
             Process.myUid(),
             getContext().getPackageName()
         );
-        if (mode != AppOpsManager.MODE_ALLOWED) {
-            resolveMonitorStart(call, false, "Hãy bật quyền Usage access trong mục Vùng tập trung.");
-            return;
-        }
-
         NotificationManager notifications =
             (NotificationManager) getContext().getSystemService(getContext().NOTIFICATION_SERVICE);
-        if (!notifications.areNotificationsEnabled()) {
-            resolveMonitorStart(call, false, "Hãy bật quyền thông báo cho Focust trong cài đặt Android.");
-            return;
+        // Service vẫn chạy khi thiếu điều kiện để HoloPlant lớn theo phiên; chỉ phần nhắc app bị tắt.
+        String warning = null;
+        if (apps == null || apps.length() == 0) {
+            warning = "Thêm ứng dụng vào vùng Đỏ hoặc Vàng để bật nhắc nhở.";
+        } else if (mode != AppOpsManager.MODE_ALLOWED) {
+            warning = "Hãy bật quyền Usage access trong mục Vùng tập trung.";
+        } else if (!notifications.areNotificationsEnabled()) {
+            warning = "Hãy bật quyền thông báo cho Focust trong cài đặt Android.";
         }
 
         Intent intent = new Intent(getContext(), FocusAppMonitorService.class);
         intent.setAction(FocusAppMonitorService.ACTION_START);
-        intent.putExtra(FocusAppMonitorService.EXTRA_APPS, apps.toString());
+        intent.putExtra(FocusAppMonitorService.EXTRA_APPS, apps == null ? "[]" : apps.toString());
         intent.putExtra(FocusAppMonitorService.EXTRA_DURATION_SECONDS, Math.min(durationSeconds, 24 * 60 * 60));
+        intent.putExtra(FocusAppMonitorService.EXTRA_TOTAL_SECONDS, (int) call.getInt("totalSeconds", durationSeconds));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             getContext().startForegroundService(intent);
         } else {
             getContext().startService(intent);
         }
-        resolveMonitorStart(call, true, null);
+        resolveMonitorStart(call, warning == null, warning);
     }
 
     @PluginMethod
     public void stopFocusAppMonitoring(PluginCall call) {
         Intent intent = new Intent(getContext(), FocusAppMonitorService.class);
         intent.setAction(FocusAppMonitorService.ACTION_STOP);
+        intent.putExtra(FocusAppMonitorService.EXTRA_HOLO_STATE, (int) call.getInt("holoState", -1));
         getContext().startService(intent);
         call.resolve();
     }

@@ -29,6 +29,8 @@ public class FocusAppMonitorService extends Service {
     public static final String ACTION_LEAVE_RED_APP = "vn.focust.app.LEAVE_RED_APP";
     public static final String EXTRA_APPS = "apps";
     public static final String EXTRA_DURATION_SECONDS = "durationSeconds";
+    public static final String EXTRA_TOTAL_SECONDS = "totalSeconds";
+    public static final String EXTRA_HOLO_STATE = "holoState";
     public static final String EXTRA_RED_APP_NAME = "redAppName";
     public static final String EXTRA_ALERT_NOTIFICATION_ID = "alertNotificationId";
     public static final String PREFERENCES_NAME = "focust_focus_monitor_state";
@@ -39,25 +41,36 @@ public class FocusAppMonitorService extends Service {
     private static final int SERVICE_NOTIFICATION_ID = 4310;
     private static final long POLL_INTERVAL_MS = 1000;
     private static final long ALERT_COOLDOWN_MS = 15000;
-    private static final long RED_APP_CHOICE_TIMEOUT_MS = 5000;
+    // Ở app Đỏ: sau RED_GRACE_SECONDS cây bắt đầu héo, thêm WILT_SECONDS thì héo hẳn và phiên bị đặt lại.
+    // Rời app Đỏ: cây tươi lại hết trong RECOVER_SECONDS.
+    private static final int RED_GRACE_SECONDS = 10;
+    private static final int WILT_SECONDS = 60;
+    private static final int RECOVER_SECONDS = 60;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Map<String, TrackedApp> trackedApps = new HashMap<>();
     private final Map<String, Long> lastAlerts = new HashMap<>();
-    private final Map<Integer, Runnable> pendingRedChoices = new HashMap<>();
     private UsageStatsManager usageStatsManager;
     private long lastQueryTime;
     private long expiresAt;
+    private long startedAt;
+    private int durationSeconds;
+    private int totalSeconds;
+    private String foregroundPackage;
+    private int redSeconds;
+    private double wilt;
 
     private final Runnable poller = new Runnable() {
         @Override
         public void run() {
             long now = System.currentTimeMillis();
             if (now >= expiresAt) {
+                HoloPlantLink.send(FocusAppMonitorService.this, HoloPlantLink.DONE, 100, 0);
                 stopSelf();
                 return;
             }
             inspectUsageEvents(now);
+            if (updatePlant(now)) return;
             handler.postDelayed(this, POLL_INTERVAL_MS);
         }
     };
@@ -72,6 +85,12 @@ public class FocusAppMonitorService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent == null || ACTION_STOP.equals(intent.getAction())) {
+            int holoState = intent == null ? -1 : intent.getIntExtra(EXTRA_HOLO_STATE, -1);
+            if (holoState == HoloPlantLink.PAUSED) {
+                HoloPlantLink.send(this, holoState, progress(System.currentTimeMillis()), (int) wilt);
+            } else if (holoState >= 0) {
+                HoloPlantLink.send(this, holoState, holoState == HoloPlantLink.DONE ? 100 : 0, 0);
+            }
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -97,11 +116,17 @@ public class FocusAppMonitorService extends Service {
             return START_NOT_STICKY;
         }
 
-        int durationSeconds = intent.getIntExtra(EXTRA_DURATION_SECONDS, 0);
-        if (trackedApps.isEmpty() || durationSeconds <= 0) {
+        durationSeconds = intent.getIntExtra(EXTRA_DURATION_SECONDS, 0);
+        if (durationSeconds <= 0) {
             stopSelf();
             return START_NOT_STICKY;
         }
+        totalSeconds = Math.max(durationSeconds, intent.getIntExtra(EXTRA_TOTAL_SECONDS, durationSeconds));
+        startedAt = System.currentTimeMillis();
+        foregroundPackage = null;
+        redSeconds = 0;
+        wilt = 0;
+        HoloPlantLink.send(this, HoloPlantLink.FOCUS, progress(startedAt), 0);
 
         expiresAt = System.currentTimeMillis() + durationSeconds * 1000L;
         getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE)
@@ -158,11 +183,17 @@ public class FocusAppMonitorService extends Service {
         while (events.hasNextEvent()) {
             events.getNextEvent(event);
             int eventType = event.getEventType();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                && eventType == UsageEvents.Event.SCREEN_NON_INTERACTIVE) {
+                foregroundPackage = null;  // tắt màn hình thì không tính là đang dùng app Đỏ
+                continue;
+            }
             boolean foregroundEvent = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
                 ? eventType == UsageEvents.Event.ACTIVITY_RESUMED
                 : eventType == UsageEvents.Event.MOVE_TO_FOREGROUND;
             if (!foregroundEvent) continue;
 
+            foregroundPackage = event.getPackageName();
             TrackedApp app = trackedApps.get(event.getPackageName());
             if (app != null) postAppAlert(event.getPackageName(), app, now);
         }
@@ -177,7 +208,8 @@ public class FocusAppMonitorService extends Service {
         boolean redApp = "red".equals(app.group);
         String title = redApp ? "Bạn đang mở app Đỏ" : "Nhắc bạn quay lại tập trung";
         String body = redApp
-            ? "Có 5 giây để chọn. Hết giờ sẽ chọn Tiếp tục và đặt lại timer."
+            ? "Cây HoloPlant sẽ bắt đầu héo sau " + RED_GRACE_SECONDS + " giây. Ở lại thêm "
+                + WILT_SECONDS + " giây cây héo hẳn và phiên học bị đặt lại."
             : app.name + " thuộc vùng Vàng bạn đã chọn.";
         int notificationId = 5000 + (packageName.hashCode() & 0x3fff);
         ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE))
@@ -194,24 +226,35 @@ public class FocusAppMonitorService extends Service {
                     redApp
                 )
             );
-        if (redApp) scheduleRedAppChoice(app.name, notificationId);
     }
 
-    private void scheduleRedAppChoice(String appName, int notificationId) {
-        Runnable previous = pendingRedChoices.remove(notificationId);
-        if (previous != null) handler.removeCallbacks(previous);
-        Runnable timeout = () -> {
-            pendingRedChoices.remove(notificationId);
-            resolveRedAppChoice(appName, notificationId, true);
-            stopSelf();
-        };
-        pendingRedChoices.put(notificationId, timeout);
-        handler.postDelayed(timeout, RED_APP_CHOICE_TIMEOUT_MS);
+    private int progress(long now) {
+        if (totalSeconds <= 0) return 0;
+        long done = totalSeconds - durationSeconds + (now - startedAt) / 1000;
+        return (int) Math.min(100, done * 100 / totalSeconds);
+    }
+
+    /** Cập nhật mức héo mỗi giây và gửi sang HoloPlant. Trả về true nếu cây héo hẳn và phiên đã dừng. */
+    private boolean updatePlant(long now) {
+        TrackedApp app = foregroundPackage == null ? null : trackedApps.get(foregroundPackage);
+        if (app != null && "red".equals(app.group)) {
+            redSeconds++;
+            if (redSeconds > RED_GRACE_SECONDS) wilt = Math.min(100, wilt + 100.0 / WILT_SECONDS);
+            if (wilt >= 100) {
+                HoloPlantLink.send(this, HoloPlantLink.FOCUS, progress(now), 100);
+                resolveRedAppChoice(app.name, 5000 + (foregroundPackage.hashCode() & 0x3fff), true);
+                stopSelf();
+                return true;
+            }
+        } else {
+            redSeconds = 0;
+            wilt = Math.max(0, wilt - 100.0 / RECOVER_SECONDS);
+        }
+        HoloPlantLink.send(this, HoloPlantLink.FOCUS, progress(now), (int) Math.round(wilt));
+        return false;
     }
 
     private void resolveRedAppChoice(String appName, int notificationId, boolean resetTimer) {
-        Runnable timeout = pendingRedChoices.remove(notificationId);
-        if (timeout != null) handler.removeCallbacks(timeout);
         if (resetTimer && appName != null && !appName.isEmpty()) {
             getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE)
                 .edit()
@@ -332,13 +375,6 @@ public class FocusAppMonitorService extends Service {
     @Override
     public void onDestroy() {
         handler.removeCallbacks(poller);
-        NotificationManager notifications =
-            (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        for (Map.Entry<Integer, Runnable> entry : pendingRedChoices.entrySet()) {
-            handler.removeCallbacks(entry.getValue());
-            if (notifications != null) notifications.cancel(entry.getKey());
-        }
-        pendingRedChoices.clear();
         trackedApps.clear();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE);

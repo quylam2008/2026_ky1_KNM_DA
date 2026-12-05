@@ -46,8 +46,9 @@ type NativeDetector = {
   startFocusAppMonitoring?: (options: {
     apps: TrackedApp[]
     durationSeconds: number
+    totalSeconds: number
   }) => Promise<{ started: boolean; message?: string }>
-  stopFocusAppMonitoring?: () => Promise<void>
+  stopFocusAppMonitoring?: (options: { holoState: number }) => Promise<void>
   consumeRedAppResetRequest?: () => Promise<{ appName: string }>
 }
 
@@ -178,6 +179,7 @@ export async function openAppNotificationSettings() {
 export async function startFocusAppMonitoring(
   apps: { identifier: string; name: string; group: 'red' | 'yellow' | 'green' }[],
   durationSeconds: number,
+  totalSeconds: number,
 ) {
   const platform = Capacitor.isNativePlatform() ? Capacitor.getPlatform() : 'web'
   if (platform === 'ios') {
@@ -197,16 +199,21 @@ export async function startFocusAppMonitoring(
   const trackedApps = apps
     .filter((app): app is typeof app & { group: 'red' | 'yellow' } => app.group !== 'green')
     .map(({ identifier, name, group }) => ({ identifier, name, group }))
-  return detector.startFocusAppMonitoring({ apps: trackedApps, durationSeconds })
+  return detector.startFocusAppMonitoring({ apps: trackedApps, durationSeconds, totalSeconds })
 }
 
-export async function stopFocusAppMonitoring() {
+// Trạng thái gửi sang mô hình HoloPlant khi dừng phiên; -1 = giữ nguyên hình đang hiện.
+export const HOLO_IDLE = 0
+export const HOLO_PAUSED = 2
+export const HOLO_DONE = 3
+
+export async function stopFocusAppMonitoring(holoState = -1) {
   if (Capacitor.getPlatform() !== 'android' || !Capacitor.isNativePlatform()) return
   const detector = getNativeDetector()
   if (!detector?.stopFocusAppMonitoring) {
     throw new Error('Hãy cập nhật bản Android để dừng theo dõi ứng dụng.')
   }
-  await detector.stopFocusAppMonitoring()
+  await detector.stopFocusAppMonitoring({ holoState })
 }
 
 export async function consumeRedAppResetRequest() {

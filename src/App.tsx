@@ -19,6 +19,9 @@ import {
   startFocusAppMonitoring,
   stopFocusAppMonitoring,
   consumeRedAppResetRequest,
+  HOLO_DONE,
+  HOLO_IDLE,
+  HOLO_PAUSED,
   listenForUsbDeviceChanges,
   scanUsbDevices,
 } from './installed-apps'
@@ -649,14 +652,14 @@ function TimerCard({
     setRunning(false)
     setRemaining(minutes * 60)
     setMonitorMessage('')
-    void stopFocusAppMonitoring().catch((error) =>
+    void stopFocusAppMonitoring(HOLO_IDLE).catch((error) =>
       setMonitorMessage(error instanceof Error ? error.message : 'Không thể dừng theo dõi app.'),
     )
   }, [minutes, resetTrigger])
   useEffect(() => {
     if (running && remaining === 0) {
       setRunning(false)
-      void stopFocusAppMonitoring().catch((error) =>
+      void stopFocusAppMonitoring(HOLO_DONE).catch((error) =>
         setMonitorMessage(error instanceof Error ? error.message : 'Không thể dừng theo dõi app.'),
       )
       onSessionComplete(minutes, taskId, plantId || null)
@@ -668,7 +671,7 @@ function TimerCard({
       setRunning(false)
       setMonitorMessage('')
       try {
-        await stopFocusAppMonitoring()
+        await stopFocusAppMonitoring(HOLO_PAUSED)
       } catch (error) {
         setMonitorMessage(error instanceof Error ? error.message : 'Không thể dừng theo dõi app.')
       }
@@ -680,7 +683,7 @@ function TimerCard({
     setMonitorMessage('')
     setRunning(true)
     try {
-      const result = await startFocusAppMonitoring(apps, durationSeconds)
+      const result = await startFocusAppMonitoring(apps, durationSeconds, minutes * 60)
       setMonitorMessage(result.message ?? '')
     } catch (error) {
       setMonitorMessage(error instanceof Error ? error.message : 'Không thể bật theo dõi app.')

@@ -108,6 +108,15 @@ native khi mở trang, cập nhật khi cắm/rút trong lúc trang đang mở v
 lại thủ công; iOS và trình duyệt chưa hỗ trợ. Quét chỉ nhận diện thông tin USB
 cơ bản, việc đọc/điều khiển thiết bị cần model và giao thức tương ứng.
 
+## Mô hình HoloPlant (ESP32)
+
+Firmware nằm ở `hardware/holoplant/holoplant.ino`. Trong phiên tập trung, service
+Android gửi trạng thái cây qua BLE (thiết bị tên `HoloPlant`): cây mọc từ mầm,
+lớn dần khi qua nửa phiên, trưởng thành khi xong; tạm dừng thì cây tối lại. Ở app
+Đỏ quá 10 giây cây bắt đầu héo, thêm 60 giây thì héo hẳn và phiên bị đặt lại; rời
+app Đỏ thì cây tươi lại dần. Chỉnh các mốc này ở đầu `FocusAppMonitorService.java`.
+Lần đầu mở app, cấp quyền Bluetooth (Thiết bị ở gần) để Focust tự kết nối.
+
 ## Build và đồng bộ native
 
 Tạo `.env` từ `.env.example`, cài dependencies, rồi build web assets cho app:

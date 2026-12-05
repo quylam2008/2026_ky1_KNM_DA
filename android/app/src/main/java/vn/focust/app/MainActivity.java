@@ -1,5 +1,8 @@
 package vn.focust.app;
 
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.content.Intent;
 import com.getcapacitor.BridgeActivity;
@@ -10,6 +13,19 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(InstalledAppsPlugin.class);
         super.onCreate(savedInstanceState);
         handleRedAppNotificationIntent(getIntent());
+        requestHoloPlantPermissions();
+    }
+
+    private void requestHoloPlantPermissions() {
+        String[] permissions = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            ? new String[] { Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT }
+            : new String[] { Manifest.permission.ACCESS_FINE_LOCATION };
+        for (String permission : permissions) {
+            if (checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(permissions, 4311);
+                return;
+            }
+        }
     }
 
     @Override
