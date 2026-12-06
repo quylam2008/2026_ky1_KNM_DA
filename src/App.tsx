@@ -611,7 +611,9 @@ function Header({ title, subtitle }: { title?: string; subtitle?: string }) {
             </h1>
           </>
         ) : (
-          <AppLogo />
+          <div className="lg:hidden">
+            <AppLogo />
+          </div>
         )}
       </div>
       <div className="flex items-center gap-2">
@@ -897,14 +899,14 @@ function TimerCard({
       </div>
       <div className="flex items-center justify-center py-2">
         <div
-          className="timer-ring relative grid h-[184px] w-[184px] place-items-center rounded-full"
+          className="timer-ring relative grid h-[208px] w-[208px] place-items-center rounded-full"
           style={{
             background: `conic-gradient(#d8b666 0deg ${timerProgress * 360}deg, rgba(255,255,255,.12) ${timerProgress * 360}deg 360deg)`,
           }}
         >
           <div className="absolute inset-[11px] rounded-full bg-[#174d38]" />
           <div className="relative z-10 flex flex-col items-center text-center">
-            <GrowingPlant stage={plantStage} variant={plantVariant} wilted={wilted} size={68} />
+            <GrowingPlant stage={plantStage} variant={plantVariant} wilted={wilted} size={88} />
             <div
               className={`${shown >= 3600 ? 'text-[26px]' : 'text-[32px]'} font-semibold leading-none tabular-nums tracking-[-.04em]`}
             >
@@ -1000,14 +1002,16 @@ function TimerCard({
           )}
         </div>
       )}
-      <div className="flex overflow-hidden rounded-2xl bg-white/10">
-        <label className="flex min-w-0 flex-[.8] items-center border-r border-white/10 px-3">
-          <Icon name="leaf" size={15} className="mr-1.5 text-[#d7b565]" />
+      <div className="grid grid-cols-2 gap-2">
+        <label className="min-w-0 rounded-2xl bg-white/10 px-3 py-2">
+          <span className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-white/50">
+            <Icon name="leaf" size={11} className="text-[#d7b565]" /> Cây
+          </span>
           <select
             disabled={running}
             value={plantId}
             onChange={(e) => setPlantId(e.target.value)}
-            className="min-w-0 flex-1 bg-transparent py-3.5 text-[11px] font-semibold outline-none disabled:cursor-not-allowed disabled:opacity-50"
+            className="mt-0.5 w-full truncate bg-transparent text-[12px] font-semibold outline-none disabled:cursor-not-allowed disabled:opacity-60"
           >
             {ownedPlants.length ? (
               ownedPlants.map((plant) => (
@@ -1017,62 +1021,68 @@ function TimerCard({
               ))
             ) : (
               <option className="text-[#173e2f]" value="">
-                Chưa có cây trong Khu vườn
+                Chưa có cây
               </option>
             )}
           </select>
         </label>
-        <label className="flex min-w-0 flex-1 items-center border-r border-white/10 px-3">
-          <span className="mr-2 h-2 w-2 shrink-0 rounded-full bg-[#d7b565]" />
-          <select
-            disabled={running || tasks.length === 0}
-            value={taskId}
-            onChange={(e) => {
-              const selectedTask = tasks.find((item) => item.id === e.target.value)
-              setTaskId(e.target.value)
-              if (selectedTask) {
-                pickDuration(selectedTask.durationMinutes)
-                setShowCustom(false)
+        <div className="flex min-w-0 items-stretch rounded-2xl bg-white/10">
+          <label className="min-w-0 flex-1 px-3 py-2">
+            <span className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-white/50">
+              <span className="h-1.5 w-1.5 rounded-full bg-[#d7b565]" /> Môn học
+            </span>
+            <select
+              disabled={running || tasks.length === 0}
+              value={taskId}
+              onChange={(e) => {
+                const selectedTask = tasks.find((item) => item.id === e.target.value)
+                setTaskId(e.target.value)
+                if (selectedTask) {
+                  pickDuration(selectedTask.durationMinutes)
+                  setShowCustom(false)
+                }
+              }}
+              className="mt-0.5 w-full truncate bg-transparent text-[12px] font-semibold outline-none disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {tasks.length === 0 && (
+                <option className="text-[#173e2f]" value="">
+                  Thêm môn học
+                </option>
+              )}
+              {tasks.map((t) => (
+                <option className="text-[#173e2f]" key={t.id} value={t.id}>
+                  {t.name} · {t.durationMinutes}p
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            disabled={running}
+            onClick={() => {
+              if (!showAdd) {
+                setEditingTaskId('')
+                setNewTaskName('')
+                setNewTaskDuration('45')
+                setSaveError('')
               }
+              setShowAdd(!showAdd)
             }}
-            className="min-w-0 flex-1 bg-transparent py-3.5 text-[11px] font-semibold outline-none disabled:cursor-not-allowed disabled:opacity-50"
+            className="grid w-10 shrink-0 place-items-center border-l border-white/10 disabled:cursor-not-allowed disabled:opacity-40"
+            aria-label="Thêm môn học"
           >
-            {tasks.length === 0 && (
-              <option className="text-[#173e2f]" value="">
-                Thêm môn học
-              </option>
-            )}
-            {tasks.map((t) => (
-              <option className="text-[#173e2f]" key={t.id} value={t.id}>
-                {t.name} · {t.durationMinutes} phút
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          disabled={running}
-          onClick={() => {
-            if (!showAdd) {
-              setEditingTaskId('')
-              setNewTaskName('')
-              setNewTaskDuration('45')
-              setSaveError('')
-            }
-            setShowAdd(!showAdd)
-          }}
-          className="grid w-11 shrink-0 place-items-center border-r border-white/10 disabled:cursor-not-allowed disabled:opacity-40"
-          aria-label="Thêm môn học"
-        >
-          <Icon name={showAdd ? 'x' : 'plus'} size={17} />
-        </button>
-        <button
-          disabled={!running && !taskId}
-          onClick={() => void toggleTimer()}
-          className="bg-[#d7b565] px-4 text-[11px] font-bold text-[#173e2f] disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {running ? 'Tạm dừng' : remaining === 0 ? 'Phiên mới' : 'Bắt đầu'}
-        </button>
+            <Icon name={showAdd ? 'x' : 'plus'} size={16} />
+          </button>
+        </div>
       </div>
+      <button
+        disabled={!running && !taskId}
+        onClick={() => void toggleTimer()}
+        className={`mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl text-sm font-bold shadow-[0_10px_24px_rgba(0,0,0,.18)] transition active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50 ${
+          running ? 'bg-white/15 text-white' : 'bg-[#d7b565] text-[#173e2f]'
+        }`}
+      >
+        {running ? 'Tạm dừng' : remaining === 0 ? 'Phiên mới' : inSession ? 'Tiếp tục' : 'Bắt đầu'}
+      </button>
       <div className="mt-2 flex items-center justify-center gap-1 text-[10px] font-semibold">
         <span className="mr-1 text-white/50">Âm thanh:</span>
         {(
@@ -1402,23 +1412,35 @@ function AppGroups({
               <span className="h-2 w-2 rounded-full" style={{ background: g.color }} />
             </div>
             <p className="mb-3 text-[9px] leading-tight text-[#7b857f]">{g.note}</p>
-            <div className="flex flex-wrap -space-x-1">
+            <div className="space-y-1">
               {apps
                 .filter((app) => app.group === g.key)
-                .slice(0, 5)
-                .map((app, i) => (
+                .slice(0, 3)
+                .map((app) => (
                   <button
                     key={app.id}
                     title={app.name}
                     onClick={() => gi < 2 && onWarn(gi === 0 ? 'red' : 'yellow', app.name)}
-                    className="grid h-7 w-7 place-items-center rounded-lg border-2 border-white text-[9px] font-black text-white shadow-sm"
-                    style={{ background: i % 2 ? g.color : '#315e69' }}
+                    className="flex w-full items-center gap-1.5 rounded-lg bg-white/80 px-1.5 py-1 text-left"
                   >
-                    {app.name[0]?.toUpperCase()}
+                    <span
+                      className="grid h-5 w-5 shrink-0 place-items-center rounded-md text-[9px] font-black text-white"
+                      style={{ background: g.color }}
+                    >
+                      {app.name[0]?.toUpperCase()}
+                    </span>
+                    <span className="min-w-0 truncate text-[10px] font-semibold text-[#3d5347]">
+                      {app.name}
+                    </span>
                   </button>
                 ))}
+              {apps.filter((app) => app.group === g.key).length > 3 && (
+                <p className="px-1 text-[9px] font-semibold text-[#7b857f]">
+                  +{apps.filter((app) => app.group === g.key).length - 3} app khác
+                </p>
+              )}
               {apps.filter((app) => app.group === g.key).length === 0 && (
-                <span className="text-[9px] text-[#8a968f]">Chưa quét</span>
+                <span className="text-[9px] text-[#8a968f]">Chưa có app</span>
               )}
             </div>
           </div>
@@ -1608,6 +1630,8 @@ function Home({
           {name}
         </h1>
       </div>
+      <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-1">
+      <div className="lg:sticky lg:top-6">
       <TimerCard
         apps={apps}
         tasks={tasks}
@@ -1617,6 +1641,8 @@ function Home({
         onTaskCreated={onTaskCreated}
         onTaskUpdated={onTaskUpdated}
       />
+      </div>
+      <div className="lg:-mt-7">
       <AppGroups
         apps={apps}
         onChange={onAppChanged}
@@ -1628,6 +1654,8 @@ function Home({
       />
       <Goals goals={goals} progress={focusProgress} tasks={tasks} />
       <Progress progress={focusProgress} dailyGoalMinutes={goals.dailyMinutes} streak={streak} />
+      </div>
+      </div>
     </>
   )
 }
@@ -1702,7 +1730,7 @@ function Ranking({ ranking }: { ranking: RankingView }) {
                   >
                     {tier.minMinutes === 0
                       ? 'Khởi đầu'
-                      : `${(tier.minMinutes / 60).toLocaleString('vi-VN')} giờ`}
+                      : `${Math.round(tier.minMinutes / 60).toLocaleString('vi-VN')} giờ`}
                   </span>
                 </div>
               </div>
@@ -1861,7 +1889,7 @@ function Garden({
           ))}
         </div>
         {visiblePlants.length > 0 ? (
-          <div className="mt-4 grid grid-cols-2 gap-3">
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {visiblePlants.map((plant) => (
             <article
               key={plant.id}
@@ -2032,7 +2060,7 @@ function Shop({
             {error}
           </p>
         )}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {plantCatalog
             .filter((plant) => (tab === 'vip' ? plant.vip : !plant.vip))
             .map((plant) => {
@@ -2579,12 +2607,16 @@ function BottomNav({ page, setPage }: { page: Page; setPage: (p: Page) => void }
     ['account', 'user', 'Tài khoản'],
   ]
   return (
-    <nav className="sticky bottom-0 z-30 grid grid-cols-5 border-t border-[#e8ece7] bg-white/95 px-1 pb-[max(10px,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl">
+    <nav className="sticky bottom-0 z-30 grid grid-cols-5 border-t border-[#e8ece7] bg-white/95 px-1 pb-[max(10px,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl lg:order-first lg:top-0 lg:flex lg:h-[100dvh] lg:flex-col lg:gap-1 lg:border-r lg:border-t-0 lg:px-4 lg:pt-7">
+      <div className="mb-6 hidden px-2 lg:block">
+        <AppLogo />
+      </div>
       {items.map(([p, i, l]) => (
         <button
           key={p}
           onClick={() => setPage(p)}
-          className={`flex flex-col items-center gap-1 py-1 text-[8px] font-semibold ${page === p ? 'text-[#174d38]' : 'text-[#94a099]'}`}
+          aria-current={page === p ? 'page' : undefined}
+          className={`flex flex-col items-center gap-1 py-1 text-[8px] font-semibold transition lg:flex-row lg:gap-3 lg:rounded-2xl lg:px-2 lg:py-1.5 lg:text-sm ${page === p ? 'text-[#174d38] lg:bg-[#e2ede2]' : 'text-[#94a099] lg:hover:bg-[#f0f4ef]'}`}
         >
           <span
             className={`grid h-8 w-11 place-items-center rounded-full ${page === p ? 'bg-[#e2ede2]' : ''}`}
@@ -3369,10 +3401,10 @@ export default function FocustApp() {
   return (
     <NotificationContext.Provider value={notificationContext}>
       <main className="min-h-[100dvh] bg-[#edf1ed] text-[#173e2f]">
-        <div className="app-shell mx-auto min-h-[100dvh] max-w-[460px] bg-[#f8faf6] shadow-2xl">
-          <div className="min-h-[calc(100dvh-70px)]">
+        <div className="app-shell mx-auto min-h-[100dvh] max-w-[460px] bg-[#f8faf6] shadow-2xl lg:grid lg:max-w-[1240px] lg:grid-cols-[232px_minmax(0,1fr)]">
+          <div className="min-h-[calc(100dvh-70px)] lg:min-h-0 lg:pb-8">
             <div hidden={page !== 'home'}>{home}</div>
-            {body}
+            <div className="lg:mx-auto lg:max-w-[980px]">{body}</div>
           </div>
           <BottomNav page={page} setPage={setPage} />
         </div>

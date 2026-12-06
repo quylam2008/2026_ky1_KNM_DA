@@ -33,6 +33,11 @@
   letter-spacing: -0.035em;
 }
 
+@media (min-width: 1024px) {
+  /* Thanh menu bên trái dính khi cuộn trang nên không cắt nội dung. */
+  .app-shell.app-shell { overflow: visible; }
+}
+
 @media (min-width: 700px) {
   .app-shell {
     margin-top: 24px;
