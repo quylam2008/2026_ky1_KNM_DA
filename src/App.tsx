@@ -640,6 +640,37 @@ function Header({ title, subtitle }: { title?: string; subtitle?: string }) {
   )
 }
 
+type AmbientKind = 'off' | 'rain' | 'wind'
+
+// Âm thanh nền tự tạo bằng Web Audio (không cần file nhạc): mưa = nhiễu trắng lọc cao, gió rừng = nhiễu nâu.
+function useAmbientSound(kind: AmbientKind, playing: boolean) {
+  useEffect(() => {
+    if (!playing || kind === 'off') return
+    const context = new AudioContext()
+    const buffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate)
+    const data = buffer.getChannelData(0)
+    let last = 0
+    for (let i = 0; i < data.length; i++) {
+      const white = Math.random() * 2 - 1
+      last = (last + 0.02 * white) / 1.02
+      data[i] = kind === 'rain' ? white : last * 3.5
+    }
+    const source = context.createBufferSource()
+    source.buffer = buffer
+    source.loop = true
+    const filter = context.createBiquadFilter()
+    filter.type = kind === 'rain' ? 'bandpass' : 'lowpass'
+    filter.frequency.value = kind === 'rain' ? 2500 : 600
+    const gain = context.createGain()
+    gain.gain.value = kind === 'rain' ? 0.12 : 0.5
+    source.connect(filter).connect(gain).connect(context.destination)
+    source.start()
+    return () => void context.close()
+  }, [kind, playing])
+}
+
+const STOPWATCH_SECONDS = 4 * 60 * 60
+
 function TimerCard({
   apps,
   tasks,
@@ -675,14 +706,22 @@ function TimerCard({
   // Tính giờ theo mốc kết thúc: WebView bị hãm setInterval khi ở nền nên đếm lùi từng giây sẽ chậm.
   const endsAtRef = useRef(0)
   const [wilted, setWilted] = useState(false)
+  // Bấm giờ: đếm lên, tối đa STOPWATCH_SECONDS; cây lớn theo thời lượng môn học đã chọn.
+  const [mode, setMode] = useState<'timer' | 'stopwatch'>('timer')
+  const [ambient, setAmbient] = useState<AmbientKind>('off')
+  useAmbientSound(ambient, running)
+  const fullSeconds = mode === 'stopwatch' ? STOPWATCH_SECONDS : minutes * 60
+  const pickDuration = (nextMinutes: number) => {
+    setMinutes(nextMinutes)
+    setRemaining(mode === 'stopwatch' ? STOPWATCH_SECONDS : nextMinutes * 60)
+  }
   const ownedPlants = plantCatalog.filter((plant) => ownedPlantIds.includes(plant.id))
   useEffect(() => {
     if (taskId && tasks.some((task) => task.id === taskId)) return
     const firstTask = tasks[0]
     setTaskId(firstTask?.id ?? '')
     if (firstTask) {
-      setMinutes(firstTask.durationMinutes)
-      setRemaining(firstTask.durationMinutes * 60)
+      pickDuration(firstTask.durationMinutes)
     }
   }, [taskId, tasks])
   useEffect(() => {
@@ -698,7 +737,7 @@ function TimerCard({
         .then((appName) => {
           if (appName) {
             setRunning(false)
-            setRemaining(minutes * 60)
+            setRemaining(fullSeconds)
             setWilted(true)
             setMonitorMessage(`Bạn rời phiên quá lâu (${appName}), cây đã héo.`)
             void stopFocusAppMonitoring().catch((error) =>
@@ -725,7 +764,7 @@ function TimerCard({
   useEffect(() => {
     if (resetTrigger === 0) return
     setRunning(false)
-    setRemaining(minutes * 60)
+    setRemaining(fullSeconds)
     setMonitorMessage('')
     void stopFocusAppMonitoring(HOLO_IDLE).catch((error) =>
       setMonitorMessage(error instanceof Error ? error.message : 'Không thể dừng theo dõi app.'),
@@ -737,9 +776,20 @@ function TimerCard({
       void stopFocusAppMonitoring(HOLO_DONE).catch((error) =>
         setMonitorMessage(error instanceof Error ? error.message : 'Không thể dừng theo dõi app.'),
       )
-      onSessionComplete(minutes, taskId, plantId || null)
+      onSessionComplete(fullSeconds / 60, taskId, plantId || null)
     }
-  }, [minutes, onSessionComplete, plantId, remaining, running, taskId])
+  }, [fullSeconds, onSessionComplete, plantId, remaining, running, taskId])
+  const elapsed = fullSeconds - remaining
+  const finishStopwatch = async () => {
+    setRunning(false)
+    setRemaining(0)
+    try {
+      await stopFocusAppMonitoring(HOLO_DONE)
+    } catch (error) {
+      setMonitorMessage(error instanceof Error ? error.message : 'Không thể dừng theo dõi app.')
+    }
+    onSessionComplete(Math.floor(elapsed / 60), taskId, plantId || null)
+  }
   const toggleTimer = async () => {
     setShowAdd(false)
     if (running) {
@@ -753,31 +803,33 @@ function TimerCard({
       return
     }
 
-    const durationSeconds = remaining === 0 ? minutes * 60 : remaining
+    const durationSeconds = remaining === 0 ? fullSeconds : remaining
     if (remaining === 0) setRemaining(durationSeconds)
     setWilted(false)
     endsAtRef.current = Date.now() + durationSeconds * 1000
     setMonitorMessage('')
     setRunning(true)
     try {
-      const result = await startFocusAppMonitoring(apps, durationSeconds, minutes * 60)
+      const result = await startFocusAppMonitoring(apps, durationSeconds, fullSeconds)
       setMonitorMessage(result.message ?? '')
     } catch (error) {
       setMonitorMessage(error instanceof Error ? error.message : 'Không thể bật theo dõi app.')
     }
   }
+  const shown = mode === 'stopwatch' && remaining > 0 ? elapsed : remaining
   const display =
-    remaining >= 3600
-      ? `${String(Math.floor(remaining / 3600)).padStart(2, '0')}:${String(Math.floor((remaining % 3600) / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`
-      : `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`
-  const timerProgress = Math.max(0, Math.min(1, (minutes * 60 - remaining) / (minutes * 60)))
+    shown >= 3600
+      ? `${String(Math.floor(shown / 3600)).padStart(2, '0')}:${String(Math.floor((shown % 3600) / 60)).padStart(2, '0')}:${String(shown % 60).padStart(2, '0')}`
+      : `${String(Math.floor(shown / 60)).padStart(2, '0')}:${String(shown % 60).padStart(2, '0')}`
+  const timerProgress =
+    remaining === 0 ? 1 : Math.max(0, Math.min(1, elapsed / (minutes * 60)))
   const plantStage: 0 | 1 | 2 = timerProgress >= 1 ? 2 : timerProgress >= 0.5 ? 1 : 0
   const plantVariant = plantCatalog.find((plant) => plant.id === plantId)?.variant ?? 0
-  const inSession = running || (remaining > 0 && remaining < minutes * 60)
+  const inSession = running || (remaining > 0 && remaining < fullSeconds)
   const giveUp = async () => {
     if (!window.confirm('Bỏ cuộc phiên này? Cây sẽ héo và bạn không nhận được Xu.')) return
     setRunning(false)
-    setRemaining(minutes * 60)
+    setRemaining(fullSeconds)
     setWilted(true)
     setMonitorMessage('Bạn đã bỏ cuộc, cây đã héo. Bắt đầu lại khi sẵn sàng nhé.')
     try {
@@ -788,8 +840,7 @@ function TimerCard({
   }
   const applyCustomTime = () => {
     const total = Math.max(1, Math.min(1439, customHours * 60 + customMinutes))
-    setMinutes(total)
-    setRemaining(total * 60)
+    pickDuration(total)
     setShowCustom(false)
   }
   const saveTask = async () => {
@@ -810,8 +861,7 @@ function TimerCard({
     if (editingTaskId) onTaskUpdated(result.data)
     else onTaskCreated(result.data)
     setTaskId(result.data.id)
-    setMinutes(result.data.durationMinutes)
-    setRemaining(result.data.durationMinutes * 60)
+    pickDuration(result.data.durationMinutes)
     setEditingTaskId('')
     setNewTaskName('')
     setNewTaskDuration('45')
@@ -851,25 +901,46 @@ function TimerCard({
           <div className="relative z-10 flex flex-col items-center text-center">
             <GrowingPlant stage={plantStage} variant={plantVariant} wilted={wilted} size={68} />
             <div
-              className={`${remaining >= 3600 ? 'text-[26px]' : 'text-[32px]'} font-semibold leading-none tabular-nums tracking-[-.04em]`}
+              className={`${shown >= 3600 ? 'text-[26px]' : 'text-[32px]'} font-semibold leading-none tabular-nums tracking-[-.04em]`}
             >
               {display}
             </div>
             <p className="mt-1 text-[9px] uppercase tracking-[.16em] text-white/50">
-              {remaining >= 3600 ? 'giờ : phút : giây' : 'phút : giây'}
+              {shown >= 3600 ? 'giờ : phút : giây' : 'phút : giây'}
             </p>
           </div>
         </div>
       </div>
       {!inSession && (
+        <div className="mb-2 grid grid-cols-2 rounded-xl bg-white/8 p-1 text-[11px] font-semibold">
+          {(
+            [
+              ['timer', 'Đếm ngược'],
+              ['stopwatch', 'Bấm giờ'],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              onClick={() => {
+                setMode(key)
+                setRemaining(key === 'stopwatch' ? STOPWATCH_SECONDS : minutes * 60)
+                setShowCustom(false)
+              }}
+              className={`rounded-lg py-1.5 transition ${mode === key ? 'bg-white text-[#174d38]' : 'text-white/70'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {!inSession && mode === 'timer' && (
         <div className="mb-4">
           <div className="grid grid-cols-4 gap-2">
             {[25, 45, 60].map((v) => (
               <button
                 key={v}
                 onClick={() => {
-                  setMinutes(v)
-                  setRemaining(v * 60)
+                  pickDuration(v)
                   setShowCustom(false)
                 }}
                 className={`rounded-xl py-2 text-[11px] font-semibold transition ${minutes === v && !showCustom ? 'bg-white text-[#174d38]' : 'bg-white/8 text-white/70'}`}
@@ -955,8 +1026,7 @@ function TimerCard({
               const selectedTask = tasks.find((item) => item.id === e.target.value)
               setTaskId(e.target.value)
               if (selectedTask) {
-                setMinutes(selectedTask.durationMinutes)
-                setRemaining(selectedTask.durationMinutes * 60)
+                pickDuration(selectedTask.durationMinutes)
                 setShowCustom(false)
               }
             }}
@@ -998,6 +1068,33 @@ function TimerCard({
           {running ? 'Tạm dừng' : remaining === 0 ? 'Phiên mới' : 'Bắt đầu'}
         </button>
       </div>
+      <div className="mt-2 flex items-center justify-center gap-1 text-[10px] font-semibold">
+        <span className="mr-1 text-white/50">Âm thanh:</span>
+        {(
+          [
+            ['off', 'Tắt'],
+            ['rain', 'Mưa'],
+            ['wind', 'Gió rừng'],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            onClick={() => setAmbient(key)}
+            aria-pressed={ambient === key}
+            className={`rounded-full px-2.5 py-1 ${ambient === key ? 'bg-white text-[#174d38]' : 'bg-white/8 text-white/70'}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {inSession && mode === 'stopwatch' && elapsed >= 60 && (
+        <button
+          onClick={() => void finishStopwatch()}
+          className="mt-2 w-full rounded-xl bg-white/10 py-2 text-[11px] font-bold text-white"
+        >
+          Hoàn thành ({Math.floor(elapsed / 60)} phút)
+        </button>
+      )}
       {inSession && (
         <button
           onClick={() => void giveUp()}
@@ -2577,6 +2674,49 @@ function WarningModal({
   )
 }
 
+function CelebrationModal({
+  minutes,
+  coins,
+  variant,
+  onClose,
+}: {
+  minutes: number
+  coins: number
+  variant: number
+  onClose: () => void
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#112d23]/60 p-6 backdrop-blur-[2px]"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-label="Hoàn thành phiên học"
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-[340px] rounded-[30px] bg-[#173f31] p-6 text-center text-white"
+      >
+        <div className="mx-auto grid h-36 w-36 place-items-center rounded-full bg-white/10">
+          <GrowingPlant stage={2} variant={variant} size={120} />
+        </div>
+        <p className="mt-5 text-[10px] font-bold tracking-[.2em] text-[#d8bb64]">HOÀN THÀNH</p>
+        <h2 className="mt-2 font-serif text-2xl">Cây đã trưởng thành!</h2>
+        <p className="mt-2 text-sm text-white/70">Bạn vừa tập trung {minutes} phút.</p>
+        <div className="mt-4 inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm font-bold">
+          <Icon name="coin" size={16} className="text-[#d8bb64]" />
+          {coins > 0 ? `+${coins} Xu` : 'Học đủ 25 phút để nhận Xu'}
+        </div>
+        <button
+          onClick={onClose}
+          className="mt-6 w-full rounded-2xl bg-[#d8bb64] py-3.5 text-sm font-bold text-[#173f31]"
+        >
+          Tiếp tục
+        </button>
+      </div>
+    </div>
+  )
+}
+
 function VipModal({ onClose }: { onClose: () => void }) {
   return (
     <div
@@ -2736,6 +2876,11 @@ export default function FocustApp() {
   const [focusProgress, setFocusProgress] =
     useState<FocusProgressView>(normalizeFocusProgress())
   const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const [celebration, setCelebration] = useState<{
+    minutes: number
+    coins: number
+    variant: number
+  } | null>(null)
   const loadData = useCallback(async () => {
     try {
       const data = await getBootstrap()
@@ -2903,11 +3048,11 @@ export default function FocustApp() {
         setWallet(result.wallet)
         setFocusProgress(normalizeFocusProgress(result.focusProgress))
         void refreshNotifications()
-        setNotice(
-          result.coinsAdded > 0
-            ? `Hoàn thành phiên học! Bạn nhận ${result.coinsAdded} Xu.`
-            : 'Đã lưu phiên học. Cần tập trung đủ 25 phút để nhận Xu.',
-        )
+        setCelebration({
+          minutes,
+          coins: result.coinsAdded,
+          variant: plantCatalog.find((plant) => plant.id === plantId)?.variant ?? 0,
+        })
       } catch (error) {
         setNotice(error instanceof Error ? error.message : 'Chưa thể lưu phiên học.')
       }
@@ -3119,6 +3264,9 @@ export default function FocustApp() {
         {notice && <AppNotice message={notice} onClose={() => setNotice('')} />}
         {warning && <WarningModal {...warning} onClose={() => setWarning(null)} />}
         {vip && <VipModal onClose={() => setVip(false)} />}
+        {celebration && (
+          <CelebrationModal {...celebration} onClose={() => setCelebration(null)} />
+        )}
         {notificationsOpen && (
           <NotificationCenter
             notifications={notifications}
