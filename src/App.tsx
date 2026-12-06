@@ -239,13 +239,7 @@ function Tree({
   size?: number
   muted?: boolean
 }) {
-  const palettes = [
-    ['#1f6f4a', '#75ad73', '#e0a95b'],
-    ['#356a55', '#b4d58b', '#d8a15e'],
-    ['#235d4c', '#80b9a0', '#d69668'],
-    ['#1c5741', '#d7b465', '#c07b51'],
-  ]
-  const [dark, light, accent] = palettes[variant % palettes.length]
+  const [dark, light, accent] = treePalettes[variant % treePalettes.length]
   return (
     <svg
       width={size}
@@ -269,6 +263,74 @@ function Tree({
       <circle cx="43" cy="22" r="12" fill={dark} />
       <circle cx="38" cy="42" r="2" fill="#fff" opacity=".55" />
       <circle cx="65" cy="41" r="2.5" fill="#fff" opacity=".5" />
+    </svg>
+  )
+}
+
+const treePalettes = [
+  ['#1f6f4a', '#75ad73', '#e0a95b'],
+  ['#356a55', '#b4d58b', '#d8a15e'],
+  ['#235d4c', '#80b9a0', '#d69668'],
+  ['#1c5741', '#d7b465', '#c07b51'],
+]
+const wiltedPalette = ['#7d6a4c', '#a8926b', '#8c6b4a']
+
+// Cây trong phiên học: 0 = mầm, 1 = cây vừa, 2 = cây lớn (cùng mốc với mô hình HoloPlant).
+function GrowingPlant({
+  stage,
+  variant = 0,
+  wilted = false,
+  size = 72,
+}: {
+  stage: 0 | 1 | 2
+  variant?: number
+  wilted?: boolean
+  size?: number
+}) {
+  const [dark, light, accent] = wilted ? wiltedPalette : treePalettes[variant % treePalettes.length]
+  const label = wilted ? 'Cây đã héo' : ['Cây mầm', 'Cây đang lớn', 'Cây trưởng thành'][stage]
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 100 100"
+      role="img"
+      aria-label={label}
+      className={`transition-transform duration-700 ${wilted ? 'rotate-[8deg]' : ''}`}
+    >
+      <ellipse cx="50" cy="90" rx={14 + stage * 7} ry="4" fill="#000" opacity=".18" />
+      {stage === 0 && (
+        <g>
+          <path d="M50 89V66" stroke="#9ac27f" strokeWidth="3.5" strokeLinecap="round" />
+          <path d="M50 72c-3-10-12-13-19-11 1 8 9 13 19 11z" fill={light} />
+          <path d="M50 68c3-11 13-15 21-12-1 9-10 14-21 12z" fill={dark} />
+        </g>
+      )}
+      {stage === 1 && (
+        <g>
+          <path d="M48 89V58h4v31" fill="#815c3e" />
+          <circle cx="50" cy="50" r="15" fill={dark} />
+          <circle cx="39" cy="58" r="10" fill={light} />
+          <circle cx="61" cy="58" r="10" fill={light} />
+          <circle cx="56" cy="42" r="7" fill={accent} opacity=".9" />
+        </g>
+      )}
+      {stage === 2 && (
+        <g>
+          <path d="M48 89V46h5v43" fill="#815c3e" />
+          <path
+            d="M51 58c-6-8-14-9-20-11M51 65c7-8 14-8 20-10"
+            stroke="#815c3e"
+            strokeWidth="3"
+            strokeLinecap="round"
+          />
+          <circle cx="50" cy="35" r="22" fill={dark} />
+          <circle cx="33" cy="44" r="14" fill={light} />
+          <circle cx="68" cy="45" r="16" fill={light} />
+          <circle cx="63" cy="25" r="13" fill={accent} opacity=".9" />
+          <circle cx="43" cy="22" r="12" fill={dark} />
+        </g>
+      )}
     </svg>
   )
 }
@@ -612,6 +674,7 @@ function TimerCard({
   const [monitorMessage, setMonitorMessage] = useState('')
   // Tính giờ theo mốc kết thúc: WebView bị hãm setInterval khi ở nền nên đếm lùi từng giây sẽ chậm.
   const endsAtRef = useRef(0)
+  const [wilted, setWilted] = useState(false)
   const ownedPlants = plantCatalog.filter((plant) => ownedPlantIds.includes(plant.id))
   useEffect(() => {
     if (taskId && tasks.some((task) => task.id === taskId)) return
@@ -636,7 +699,8 @@ function TimerCard({
           if (appName) {
             setRunning(false)
             setRemaining(minutes * 60)
-            setMonitorMessage(`App Đỏ ${appName}: bộ đếm đã được đặt lại.`)
+            setWilted(true)
+            setMonitorMessage(`Bạn rời phiên quá lâu (${appName}), cây đã héo.`)
             void stopFocusAppMonitoring().catch((error) =>
               setMonitorMessage(
                 error instanceof Error ? error.message : 'Không thể dừng theo dõi app.',
@@ -691,6 +755,7 @@ function TimerCard({
 
     const durationSeconds = remaining === 0 ? minutes * 60 : remaining
     if (remaining === 0) setRemaining(durationSeconds)
+    setWilted(false)
     endsAtRef.current = Date.now() + durationSeconds * 1000
     setMonitorMessage('')
     setRunning(true)
@@ -706,6 +771,21 @@ function TimerCard({
       ? `${String(Math.floor(remaining / 3600)).padStart(2, '0')}:${String(Math.floor((remaining % 3600) / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`
       : `${String(Math.floor(remaining / 60)).padStart(2, '0')}:${String(remaining % 60).padStart(2, '0')}`
   const timerProgress = Math.max(0, Math.min(1, (minutes * 60 - remaining) / (minutes * 60)))
+  const plantStage: 0 | 1 | 2 = timerProgress >= 1 ? 2 : timerProgress >= 0.5 ? 1 : 0
+  const plantVariant = plantCatalog.find((plant) => plant.id === plantId)?.variant ?? 0
+  const inSession = running || (remaining > 0 && remaining < minutes * 60)
+  const giveUp = async () => {
+    if (!window.confirm('Bỏ cuộc phiên này? Cây sẽ héo và bạn không nhận được Xu.')) return
+    setRunning(false)
+    setRemaining(minutes * 60)
+    setWilted(true)
+    setMonitorMessage('Bạn đã bỏ cuộc, cây đã héo. Bắt đầu lại khi sẵn sàng nhé.')
+    try {
+      await stopFocusAppMonitoring(HOLO_IDLE)
+    } catch (error) {
+      setMonitorMessage(error instanceof Error ? error.message : 'Không thể dừng theo dõi app.')
+    }
+  }
   const applyCustomTime = () => {
     const total = Math.max(1, Math.min(1439, customHours * 60 + customMinutes))
     setMinutes(total)
@@ -745,7 +825,15 @@ function TimerCard({
             Phiên tập trung
           </p>
           <h2 className="mt-1 font-serif text-[22px] font-medium">
-            {running ? 'Đang lớn lên...' : 'Sẵn sàng gieo hạt?'}
+            {wilted
+              ? 'Cây đã héo...'
+              : running
+                ? 'Đang lớn lên...'
+                : inSession
+                  ? 'Đang tạm dừng'
+                  : remaining === 0
+                    ? 'Cây đã trưởng thành!'
+                    : 'Sẵn sàng gieo hạt?'}
           </h2>
         </div>
         <div className="rounded-xl bg-white/10 p-2">
@@ -760,19 +848,20 @@ function TimerCard({
           }}
         >
           <div className="absolute inset-[11px] rounded-full bg-[#174d38]" />
-          <div className="relative z-10 text-center">
+          <div className="relative z-10 flex flex-col items-center text-center">
+            <GrowingPlant stage={plantStage} variant={plantVariant} wilted={wilted} size={68} />
             <div
-              className={`${remaining >= 3600 ? 'text-[31px]' : 'text-[40px]'} font-semibold tabular-nums tracking-[-.04em]`}
+              className={`${remaining >= 3600 ? 'text-[26px]' : 'text-[32px]'} font-semibold leading-none tabular-nums tracking-[-.04em]`}
             >
               {display}
             </div>
-            <p className="mt-1 text-[10px] uppercase tracking-[.16em] text-white/50">
+            <p className="mt-1 text-[9px] uppercase tracking-[.16em] text-white/50">
               {remaining >= 3600 ? 'giờ : phút : giây' : 'phút : giây'}
             </p>
           </div>
         </div>
       </div>
-      {!running && (
+      {!inSession && (
         <div className="mb-4">
           <div className="grid grid-cols-4 gap-2">
             {[25, 45, 60].map((v) => (
@@ -909,6 +998,14 @@ function TimerCard({
           {running ? 'Tạm dừng' : remaining === 0 ? 'Phiên mới' : 'Bắt đầu'}
         </button>
       </div>
+      {inSession && (
+        <button
+          onClick={() => void giveUp()}
+          className="mt-2 w-full rounded-xl py-2 text-[11px] font-semibold text-white/60 hover:text-white"
+        >
+          Bỏ cuộc
+        </button>
+      )}
       {monitorMessage && (
         <p role="status" className="mt-2 rounded-xl bg-white/10 px-3 py-2 text-[10px] leading-4 text-white/80">
           {monitorMessage}
@@ -2373,10 +2470,10 @@ function AccountDetail({
 
 function BottomNav({ page, setPage }: { page: Page; setPage: (p: Page) => void }) {
   const items: [Page, IconName, string][] = [
-    ['home', 'home', 'Home'],
+    ['home', 'home', 'Trang chủ'],
     ['ranking', 'trophy', 'Xếp hạng'],
-    ['garden', 'leaf', 'Index'],
-    ['shop', 'store', 'Shop'],
+    ['garden', 'leaf', 'Khu vườn'],
+    ['shop', 'store', 'Cửa hàng'],
     ['account', 'user', 'Tài khoản'],
   ]
   return (
