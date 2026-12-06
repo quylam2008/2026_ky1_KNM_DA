@@ -11,7 +11,7 @@ export type DetectedApp = {
 type TrackedApp = {
   identifier: string
   name: string
-  group: 'red' | 'yellow'
+  group: 'red' | 'yellow' | 'green'
 }
 
 export type UsbDeviceView = {
@@ -196,9 +196,8 @@ export async function startFocusAppMonitoring(
   if (!detector?.startFocusAppMonitoring) {
     throw new Error('Hãy cập nhật bản Android để bật theo dõi ứng dụng.')
   }
-  const trackedApps = apps
-    .filter((app): app is typeof app & { group: 'red' | 'yellow' } => app.group !== 'green')
-    .map(({ identifier, name, group }) => ({ identifier, name, group }))
+  // Gửi cả app Xanh: dùng app học tập không bị tính là rời phiên.
+  const trackedApps = apps.map(({ identifier, name, group }) => ({ identifier, name, group }))
   return detector.startFocusAppMonitoring({ apps: trackedApps, durationSeconds, totalSeconds })
 }
 

@@ -41,9 +41,9 @@ public class FocusAppMonitorService extends Service {
     private static final int SERVICE_NOTIFICATION_ID = 4310;
     private static final long POLL_INTERVAL_MS = 1000;
     private static final long ALERT_COOLDOWN_MS = 15000;
-    // Ở app Đỏ: sau RED_GRACE_SECONDS cây bắt đầu héo, thêm WILT_SECONDS thì héo hẳn và phiên bị đặt lại.
-    // Rời app Đỏ: cây tươi lại hết trong RECOVER_SECONDS.
-    private static final int RED_GRACE_SECONDS = 10;
+    // Rời Focust (sang app không phải vùng Xanh) quá OUT_GRACE_SECONDS thì cây bắt đầu héo,
+    // thêm WILT_SECONDS thì héo hẳn và phiên bị đặt lại. Quay lại: cây tươi lại hết trong RECOVER_SECONDS.
+    private static final int OUT_GRACE_SECONDS = 120;
     private static final int WILT_SECONDS = 60;
     private static final int RECOVER_SECONDS = 60;
 
@@ -57,7 +57,7 @@ public class FocusAppMonitorService extends Service {
     private int durationSeconds;
     private int totalSeconds;
     private String foregroundPackage;
-    private int redSeconds;
+    private int outSeconds;
     private double wilt;
 
     private final Runnable poller = new Runnable() {
@@ -124,7 +124,7 @@ public class FocusAppMonitorService extends Service {
         totalSeconds = Math.max(durationSeconds, intent.getIntExtra(EXTRA_TOTAL_SECONDS, durationSeconds));
         startedAt = System.currentTimeMillis();
         foregroundPackage = null;
-        redSeconds = 0;
+        outSeconds = 0;
         wilt = 0;
         HoloPlantLink.send(this, HoloPlantLink.FOCUS, progress(startedAt), 0);
 
@@ -148,7 +148,8 @@ public class FocusAppMonitorService extends Service {
             JSONObject item = apps.getJSONObject(i);
             String identifier = item.optString("identifier");
             String group = item.optString("group");
-            if (identifier.isEmpty() || (!"red".equals(group) && !"yellow".equals(group))) continue;
+            if (identifier.isEmpty()
+                || (!"red".equals(group) && !"yellow".equals(group) && !"green".equals(group))) continue;
             trackedApps.put(identifier, new TrackedApp(item.optString("name", identifier), group));
         }
     }
@@ -195,7 +196,7 @@ public class FocusAppMonitorService extends Service {
 
             foregroundPackage = event.getPackageName();
             TrackedApp app = trackedApps.get(event.getPackageName());
-            if (app != null) postAppAlert(event.getPackageName(), app, now);
+            if (app != null && !"green".equals(app.group)) postAppAlert(event.getPackageName(), app, now);
         }
         lastQueryTime = now;
     }
@@ -208,8 +209,7 @@ public class FocusAppMonitorService extends Service {
         boolean redApp = "red".equals(app.group);
         String title = redApp ? "Bạn đang mở app Đỏ" : "Nhắc bạn quay lại tập trung";
         String body = redApp
-            ? "Cây HoloPlant sẽ bắt đầu héo sau " + RED_GRACE_SECONDS + " giây. Ở lại thêm "
-                + WILT_SECONDS + " giây cây héo hẳn và phiên học bị đặt lại."
+            ? "Rời phiên quá " + (OUT_GRACE_SECONDS / 60) + " phút cây HoloPlant sẽ héo. Héo hẳn thì phiên học bị đặt lại."
             : app.name + " thuộc vùng Vàng bạn đã chọn.";
         int notificationId = 5000 + (packageName.hashCode() & 0x3fff);
         ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE))
@@ -237,21 +237,38 @@ public class FocusAppMonitorService extends Service {
     /** Cập nhật mức héo mỗi giây và gửi sang HoloPlant. Trả về true nếu cây héo hẳn và phiên đã dừng. */
     private boolean updatePlant(long now) {
         TrackedApp app = foregroundPackage == null ? null : trackedApps.get(foregroundPackage);
-        if (app != null && "red".equals(app.group)) {
-            redSeconds++;
-            if (redSeconds > RED_GRACE_SECONDS) wilt = Math.min(100, wilt + 100.0 / WILT_SECONDS);
+        boolean out = foregroundPackage != null
+            && !foregroundPackage.equals(getPackageName())
+            && (app == null || !"green".equals(app.group));
+        if (out) {
+            outSeconds++;
+            if (outSeconds == OUT_GRACE_SECONDS - 30) postOutWarning();
+            if (outSeconds > OUT_GRACE_SECONDS) wilt = Math.min(100, wilt + 100.0 / WILT_SECONDS);
             if (wilt >= 100) {
                 HoloPlantLink.send(this, HoloPlantLink.FOCUS, progress(now), 100);
-                resolveRedAppChoice(app.name, 5000 + (foregroundPackage.hashCode() & 0x3fff), true);
+                String name = app != null ? app.name : foregroundPackage;
+                resolveRedAppChoice(name, 5000 + (foregroundPackage.hashCode() & 0x3fff), true);
                 stopSelf();
                 return true;
             }
         } else {
-            redSeconds = 0;
+            outSeconds = 0;
             wilt = Math.max(0, wilt - 100.0 / RECOVER_SECONDS);
         }
         HoloPlantLink.send(this, HoloPlantLink.FOCUS, progress(now), (int) Math.round(wilt));
         return false;
+    }
+
+    private void postOutWarning() {
+        ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).notify(
+            SERVICE_NOTIFICATION_ID + 1,
+            buildNotification(
+                "Quay lại học nhé!",
+                "Còn 30 giây nữa cây HoloPlant sẽ bắt đầu héo.",
+                ALERT_CHANNEL_ID,
+                false
+            )
+        );
     }
 
     private void resolveRedAppChoice(String appName, int notificationId, boolean resetTimer) {

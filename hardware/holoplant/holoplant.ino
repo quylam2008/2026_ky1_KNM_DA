@@ -5,6 +5,7 @@
 //   tien_do   : 0..100 (% thời gian phiên đã học)
 //   heo       : 0..100 (mức héo, 0 = tươi, 100 = héo hẳn)
 //   Ví dụ: "1,30,0"  "2,30,0"  "1,60,45"  "3,100,0"
+//   Tạm dừng (2) giữ nguyên hình; rời app quá 2 phút thì app tăng dần mức héo.
 // Có thể gõ chính chuỗi đó vào Serial Monitor (115200, Newline) để test không cần app.
 
 #include <SPI.h>
@@ -47,8 +48,8 @@ int stageIndex(int state, int progress) {
   return progress * (N_STAGES - 1) / 100;  // 3 ảnh: 0-49% mầm, 50-99% đang lớn, 100% trưởng thành
 }
 
-// Pha màu điểm ảnh RGB565: héo -> ngả nâu + tối dần; tạm dừng -> tối đi. Nền đen giữ đen.
-uint16_t shade(uint16_t p, int heo, bool dim) {
+// Pha màu điểm ảnh RGB565: héo -> ngả nâu + tối dần. Nền đen giữ đen.
+uint16_t shade(uint16_t p, int heo) {
   int r = (p >> 11) << 3, g = ((p >> 5) & 0x3F) << 2, b = (p & 0x1F) << 3;
   if (heo) {
     int lum = (r * 77 + g * 150 + b * 29) >> 8;
@@ -59,21 +60,15 @@ uint16_t shade(uint16_t p, int heo, bool dim) {
     int k = 100 - heo * 2 / 5;                    // héo hẳn còn 60% độ sáng
     r = r * k / 100; g = g * k / 100; b = b * k / 100;
   }
-  if (dim) { r = r * 2 / 5; g = g * 2 / 5; b = b * 2 / 5; }
   return ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
 }
 
-void draw(int idx, int heo, bool paused) {
+void draw(int idx, int heo) {
   const uint16_t* img = STAGES[idx];
   int x0 = (tft.width() - IMG_W) / 2, y0 = (tft.height() - IMG_H) / 2;
   for (int y = 0; y < IMG_H; y++) {  // vẽ từng dòng đè lên ảnh cũ -> không nháy màn hình
-    for (int x = 0; x < IMG_W; x++) lineBuf[x] = shade(img[y * IMG_W + x], heo, paused);
+    for (int x = 0; x < IMG_W; x++) lineBuf[x] = shade(img[y * IMG_W + x], heo);
     tft.pushImage(x0, y0 + y, IMG_W, 1, lineBuf);
-  }
-  if (paused) {  // biểu tượng "||" đối xứng nên soi qua lăng kính vẫn đúng
-    int cx = tft.width() / 2, cy = tft.height() / 2;
-    tft.fillRect(cx - 19, cy - 22, 12, 44, TFT_WHITE);
-    tft.fillRect(cx + 7, cy - 22, 12, 44, TFT_WHITE);
   }
 }
 
@@ -112,10 +107,10 @@ void loop() {
   static int lastKey = -1;
   if (!dirty) { delay(20); return; }
   dirty = false;
+  // Tạm dừng: app gửi lại đúng tiến độ và mức héo cũ nên cây giữ nguyên, không vẽ gì thêm.
   int idx = stageIndex(st, prog), heo = wilt;
-  bool paused = (st == TAM_DUNG);
-  int key = idx * 1000 + heo * 2 + paused;  // chỉ vẽ lại khi hình thực sự đổi
+  int key = idx * 1000 + heo;  // chỉ vẽ lại khi hình thực sự đổi
   if (key == lastKey) return;
   lastKey = key;
-  draw(idx, heo, paused);
+  draw(idx, heo);
 }
