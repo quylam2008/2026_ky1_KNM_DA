@@ -43,15 +43,16 @@ const starterTasks = [
   { id: 'task-english', name: 'Tiếng Anh', durationMinutes: 30 },
   { id: 'task-web', name: 'Lập trình Web', durationMinutes: 60 },
 ]
+// Mốc tính theo người học khoảng 2 giờ/ngày: 3 ngày, 1 tuần, 3 tuần, 2 tháng, 4 tháng, 6 tháng, 1 năm.
 const tiers = [
   { name: 'Cố nông', minMinutes: 0 },
-  { name: 'Bần nông', minMinutes: 300 },
-  { name: 'Trung nông', minMinutes: 900 },
-  { name: 'Phú nông', minMinutes: 1800 },
-  { name: 'Địa chủ', minMinutes: 3600 },
-  { name: 'Quý tộc', minMinutes: 7200 },
-  { name: 'Hoàng tộc', minMinutes: 12000 },
-  { name: 'Vua chúa', minMinutes: 20000 },
+  { name: 'Bần nông', minMinutes: 6 * 60 },
+  { name: 'Trung nông', minMinutes: 15 * 60 },
+  { name: 'Phú nông', minMinutes: 40 * 60 },
+  { name: 'Địa chủ', minMinutes: 120 * 60 },
+  { name: 'Quý tộc', minMinutes: 240 * 60 },
+  { name: 'Hoàng tộc', minMinutes: 360 * 60 },
+  { name: 'Vua chúa', minMinutes: 730 * 60 },
 ] as const
 
 const shopPlants = [

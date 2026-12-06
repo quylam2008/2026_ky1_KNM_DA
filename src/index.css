@@ -98,3 +98,44 @@
 @media (prefers-reduced-motion: reduce) {
   .throw-item { animation-duration: .01s; }
 }
+
+/* Cây: lá đung đưa, mọc lên khi đổi giai đoạn, cánh hoa/lá rơi, héo thì ngả nâu và rũ xuống. */
+.plant-animated .plant-sway {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: plant-sway 4.5s ease-in-out infinite;
+}
+.plant-animated .plant-grow {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: plant-grow .9s cubic-bezier(.2,1.4,.4,1);
+}
+.plant-animated .plant-petal {
+  animation: plant-petal 4s ease-in infinite;
+  opacity: 0;
+}
+.plant-wilted {
+  filter: saturate(.25) sepia(.55) brightness(.82);
+}
+.plant-wilted .plant-sway {
+  animation: none;
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transform: rotate(9deg) scaleY(.92);
+}
+@keyframes plant-sway {
+  0%, 100% { transform: rotate(-1.6deg); }
+  50% { transform: rotate(1.6deg); }
+}
+@keyframes plant-grow {
+  from { transform: scale(.55); opacity: .2; }
+  to { transform: scale(1); opacity: 1; }
+}
+@keyframes plant-petal {
+  0% { transform: translate(0, -30px) rotate(0); opacity: 0; }
+  15% { opacity: 1; }
+  100% { transform: translate(14px, 18px) rotate(160deg); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plant-animated .plant-sway, .plant-animated .plant-grow, .plant-animated .plant-petal { animation: none; }
+}

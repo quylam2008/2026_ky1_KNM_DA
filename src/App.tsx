@@ -60,6 +60,7 @@ import {
 } from './supabase-api'
 import { supabase } from './supabaseClient'
 import DemoAdminPanel from './DemoAdminPanel'
+import { PlantSvg } from './plants'
 
 type Page = 'home' | 'ranking' | 'garden' | 'shop' | 'account'
 type AuthPage = 'login' | 'signup' | 'forgot'
@@ -274,68 +275,6 @@ const treePalettes = [
   ['#235d4c', '#80b9a0', '#d69668'],
   ['#1c5741', '#d7b465', '#c07b51'],
 ]
-const wiltedPalette = ['#7d6a4c', '#a8926b', '#8c6b4a']
-
-// Cây trong phiên học: 0 = mầm, 1 = cây vừa, 2 = cây lớn (cùng mốc với mô hình HoloPlant).
-function GrowingPlant({
-  stage,
-  variant = 0,
-  wilted = false,
-  size = 72,
-}: {
-  stage: 0 | 1 | 2
-  variant?: number
-  wilted?: boolean
-  size?: number
-}) {
-  const [dark, light, accent] = wilted ? wiltedPalette : treePalettes[variant % treePalettes.length]
-  const label = wilted ? 'Cây đã héo' : ['Cây mầm', 'Cây đang lớn', 'Cây trưởng thành'][stage]
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 100 100"
-      role="img"
-      aria-label={label}
-      className={`transition-transform duration-700 ${wilted ? 'rotate-[8deg]' : ''}`}
-    >
-      <ellipse cx="50" cy="90" rx={14 + stage * 7} ry="4" fill="#000" opacity=".18" />
-      {stage === 0 && (
-        <g>
-          <path d="M50 89V66" stroke="#9ac27f" strokeWidth="3.5" strokeLinecap="round" />
-          <path d="M50 72c-3-10-12-13-19-11 1 8 9 13 19 11z" fill={light} />
-          <path d="M50 68c3-11 13-15 21-12-1 9-10 14-21 12z" fill={dark} />
-        </g>
-      )}
-      {stage === 1 && (
-        <g>
-          <path d="M48 89V58h4v31" fill="#815c3e" />
-          <circle cx="50" cy="50" r="15" fill={dark} />
-          <circle cx="39" cy="58" r="10" fill={light} />
-          <circle cx="61" cy="58" r="10" fill={light} />
-          <circle cx="56" cy="42" r="7" fill={accent} opacity=".9" />
-        </g>
-      )}
-      {stage === 2 && (
-        <g>
-          <path d="M48 89V46h5v43" fill="#815c3e" />
-          <path
-            d="M51 58c-6-8-14-9-20-11M51 65c7-8 14-8 20-10"
-            stroke="#815c3e"
-            strokeWidth="3"
-            strokeLinecap="round"
-          />
-          <circle cx="50" cy="35" r="22" fill={dark} />
-          <circle cx="33" cy="44" r="14" fill={light} />
-          <circle cx="68" cy="45" r="16" fill={light} />
-          <circle cx="63" cy="25" r="13" fill={accent} opacity=".9" />
-          <circle cx="43" cy="22" r="12" fill={dark} />
-        </g>
-      )}
-    </svg>
-  )
-}
-
 function AppLogo({ light = false }: { light?: boolean }) {
   return (
     <div className="flex items-center gap-2.5">
@@ -672,6 +611,9 @@ function useAmbientSound(kind: AmbientKind, playing: boolean) {
   }, [kind, playing])
 }
 
+const ringBackground = (fraction: number) =>
+  `conic-gradient(#d8b666 0deg ${fraction * 360}deg, rgba(255,255,255,.12) ${fraction * 360}deg 360deg)`
+
 const STOPWATCH_SECONDS = 4 * 60 * 60
 
 function TimerCard({
@@ -828,8 +770,21 @@ function TimerCard({
       : `${String(Math.floor(shown / 60)).padStart(2, '0')}:${String(shown % 60).padStart(2, '0')}`
   const timerProgress =
     remaining === 0 ? 1 : Math.max(0, Math.min(1, elapsed / (minutes * 60)))
+  const ringRef = useRef<HTMLDivElement>(null)
+  // Vòng tiến độ vẽ lại mỗi khung hình theo giờ thực nên chạy mượt, không nhảy từng giây.
+  useEffect(() => {
+    if (!running) return
+    let raf = 0
+    const draw = () => {
+      const left = Math.max(0, (endsAtRef.current - Date.now()) / 1000)
+      const fraction = Math.max(0, Math.min(1, (fullSeconds - left) / (minutes * 60)))
+      if (ringRef.current) ringRef.current.style.background = ringBackground(fraction)
+      raf = requestAnimationFrame(draw)
+    }
+    raf = requestAnimationFrame(draw)
+    return () => cancelAnimationFrame(raf)
+  }, [fullSeconds, minutes, running])
   const plantStage: 0 | 1 | 2 = timerProgress >= 1 ? 2 : timerProgress >= 0.5 ? 1 : 0
-  const plantVariant = plantCatalog.find((plant) => plant.id === plantId)?.variant ?? 0
   const inSession = running || (remaining > 0 && remaining < fullSeconds)
   const giveUp = async () => {
     if (!window.confirm('Bỏ cuộc phiên này? Cây sẽ héo và bạn không nhận được Xu.')) return
@@ -899,14 +854,13 @@ function TimerCard({
       </div>
       <div className="flex items-center justify-center py-2">
         <div
+          ref={ringRef}
           className="timer-ring relative grid h-[208px] w-[208px] place-items-center rounded-full"
-          style={{
-            background: `conic-gradient(#d8b666 0deg ${timerProgress * 360}deg, rgba(255,255,255,.12) ${timerProgress * 360}deg 360deg)`,
-          }}
+          style={{ background: ringBackground(timerProgress) }}
         >
           <div className="absolute inset-[11px] rounded-full bg-[#174d38]" />
           <div className="relative z-10 flex flex-col items-center text-center">
-            <GrowingPlant stage={plantStage} variant={plantVariant} wilted={wilted} size={88} />
+            <PlantSvg plantId={plantId} stage={plantStage} wilted={wilted} size={104} />
             <div
               className={`${shown >= 3600 ? 'text-[26px]' : 'text-[32px]'} font-semibold leading-none tabular-nums tracking-[-.04em]`}
             >
@@ -1818,7 +1772,7 @@ function PlantArtwork({
 }) {
   const [imageError, setImageError] = useState(false)
 
-  if (!imageUrl) return <Tree size={size} variant={plant.variant} />
+  if (!imageUrl) return <PlantSvg plantId={plant.id} stage={2} size={size} animated={false} />
   if (imageError) {
     return (
       <div
@@ -2821,12 +2775,12 @@ function Fireworks({ onDone }: { onDone: () => void }) {
 function CelebrationModal({
   minutes,
   coins,
-  variant,
+  plantId,
   onClose,
 }: {
   minutes: number
   coins: number
-  variant: number
+  plantId: string | null
   onClose: () => void
 }) {
   return (
@@ -2841,7 +2795,7 @@ function CelebrationModal({
         className="w-full max-w-[340px] rounded-[30px] bg-[#173f31] p-6 text-center text-white"
       >
         <div className="mx-auto grid h-36 w-36 place-items-center rounded-full bg-white/10">
-          <GrowingPlant stage={2} variant={variant} size={120} />
+          <PlantSvg plantId={plantId} stage={2} size={124} />
         </div>
         <p className="mt-5 text-[10px] font-bold tracking-[.2em] text-[#d8bb64]">HOÀN THÀNH</p>
         <h2 className="mt-2 font-serif text-2xl">Cây đã trưởng thành!</h2>
@@ -3025,7 +2979,7 @@ export default function FocustApp() {
   const [celebration, setCelebration] = useState<{
     minutes: number
     coins: number
-    variant: number
+    plantId: string | null
   } | null>(null)
   const loadData = useCallback(async () => {
     try {
@@ -3198,7 +3152,7 @@ export default function FocustApp() {
         setCelebration({
           minutes,
           coins: result.coinsAdded,
-          variant: plantCatalog.find((plant) => plant.id === plantId)?.variant ?? 0,
+          plantId,
         })
       } catch (error) {
         setNotice(error instanceof Error ? error.message : 'Chưa thể lưu phiên học.')
