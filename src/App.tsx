@@ -601,6 +601,8 @@ function TimerCard({
   const [saveError, setSaveError] = useState('')
   const [saving, setSaving] = useState(false)
   const [monitorMessage, setMonitorMessage] = useState('')
+  // Tính giờ theo mốc kết thúc: WebView bị hãm setInterval khi ở nền nên đếm lùi từng giây sẽ chậm.
+  const endsAtRef = useRef(0)
   const ownedPlants = plantCatalog.filter((plant) => ownedPlantIds.includes(plant.id))
   useEffect(() => {
     if (taskId && tasks.some((task) => task.id === taskId)) return
@@ -633,13 +635,13 @@ function TimerCard({
             )
             return
           }
-          setRemaining((remainingTime) => (remainingTime > 0 ? remainingTime - 1 : 0))
+          setRemaining(Math.max(0, Math.ceil((endsAtRef.current - Date.now()) / 1000)))
         })
         .catch((error) => {
           setMonitorMessage(
             error instanceof Error ? error.message : 'Không thể kiểm tra ứng dụng vùng Đỏ.',
           )
-          setRemaining((remainingTime) => (remainingTime > 0 ? remainingTime - 1 : 0))
+          setRemaining(Math.max(0, Math.ceil((endsAtRef.current - Date.now()) / 1000)))
         })
         .finally(() => {
           checking = false
@@ -680,6 +682,7 @@ function TimerCard({
 
     const durationSeconds = remaining === 0 ? minutes * 60 : remaining
     if (remaining === 0) setRemaining(durationSeconds)
+    endsAtRef.current = Date.now() + durationSeconds * 1000
     setMonitorMessage('')
     setRunning(true)
     try {
@@ -2846,29 +2849,7 @@ export default function FocustApp() {
   )
   const body = useMemo(
     () =>
-      page === 'home' ? (
-        <Home
-          apps={apps}
-          goals={goals}
-          focusProgress={focusProgress}
-          name={user?.name ?? ''}
-          streak={user?.streak ?? 0}
-          ownedPlantIds={accessiblePlantIds}
-          tasks={tasks}
-          onAppChanged={(changed) =>
-            setApps((current) => current.map((app) => (app.id === changed.id ? changed : app)))
-          }
-          onAppsDetected={setApps}
-          onSessionComplete={completeSession}
-          onTaskCreated={(task) => setTasks((current) => [...current, task])}
-          onTaskUpdated={(updatedTask) =>
-            setTasks((current) =>
-              current.map((task) => (task.id === updatedTask.id ? updatedTask : task)),
-            )
-          }
-          onWarn={(type, app) => setWarning({ type, app })}
-        />
-      ) : page === 'ranking' && ranking ? (
+      page === 'home' ? null : page === 'ranking' && ranking ? (
         <Ranking ranking={ranking} />
       ) : page === 'garden' ? (
         <Garden
@@ -2943,11 +2924,8 @@ export default function FocustApp() {
         />
       ) : null,
     [
-      apps,
-      completeSession,
       accessiblePlantIds,
       demoMode,
-      focusProgress,
       favoritePlantIds,
       goals,
       notificationSettings,
@@ -2955,12 +2933,37 @@ export default function FocustApp() {
       plantImages,
       ranking,
       refreshNotifications,
-      setNotice,
-      tasks,
       toggleFavoritePlant,
       user,
       wallet,
     ],
+  )
+  // Home luôn được giữ trong cây React để phiên đang chạy không mất khi chuyển tab.
+  const home = useMemo(
+    () => (
+        <Home
+          apps={apps}
+          goals={goals}
+          focusProgress={focusProgress}
+          name={user?.name ?? ''}
+          streak={user?.streak ?? 0}
+          ownedPlantIds={accessiblePlantIds}
+          tasks={tasks}
+          onAppChanged={(changed) =>
+            setApps((current) => current.map((app) => (app.id === changed.id ? changed : app)))
+          }
+          onAppsDetected={setApps}
+          onSessionComplete={completeSession}
+          onTaskCreated={(task) => setTasks((current) => [...current, task])}
+          onTaskUpdated={(updatedTask) =>
+            setTasks((current) =>
+              current.map((task) => (task.id === updatedTask.id ? updatedTask : task)),
+            )
+          }
+          onWarn={(type, app) => setWarning({ type, app })}
+        />
+    ),
+    [accessiblePlantIds, apps, completeSession, focusProgress, goals, tasks, user?.name, user?.streak],
   )
   const notificationContext = useMemo(
     () => ({
@@ -2995,7 +2998,10 @@ export default function FocustApp() {
     <NotificationContext.Provider value={notificationContext}>
       <main className="min-h-[100dvh] bg-[#edf1ed] text-[#173e2f]">
         <div className="app-shell mx-auto min-h-[100dvh] max-w-[460px] bg-[#f8faf6] shadow-2xl">
-          <div className="min-h-[calc(100dvh-70px)]">{body}</div>
+          <div className="min-h-[calc(100dvh-70px)]">
+            <div hidden={page !== 'home'}>{home}</div>
+            {body}
+          </div>
           <BottomNav page={page} setPage={setPage} />
         </div>
         {notice && <AppNotice message={notice} onClose={() => setNotice('')} />}
