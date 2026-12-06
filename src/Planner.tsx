@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { vnDate, weekKey, type SessionRecord } from '../supabase/functions/make-server-23149b0b/rules'
 import type { StudyTaskView } from './supabase-api'
 import { Card, ChoiceList, Segmented, Sheet, Stepper, TextField, btnPrimary, btnSoft } from './ui'
+import { SubjectBadge, SubjectGlyph, iconOfTask } from './subjects'
 import { colorOfTask, newId, updateUserData, useUserData, type Exam, type ScheduleItem } from './userdata'
 import { cancelNotification, notifyRepeating } from './notify'
 
@@ -109,7 +110,7 @@ export function TodoList({ tasks, compact = false }: { tasks: StudyTaskView[]; c
         <div className="mt-2 flex flex-wrap gap-1.5">
           {tasks.map((task, i) => (
             <button key={task.id} type="button" onClick={() => setTaskId(taskId === task.id ? '' : task.id)} className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${taskId === task.id ? 'bg-[#174d38] text-white' : 'bg-[#f3f6f2] text-[#4c6156]'}`}>
-              <span className="h-2 w-2 rounded-full" style={{ background: colorOfTask(userData, task.id, i) }} />
+              <SubjectBadge task={task} index={i} size={18} />
               {task.name}
             </button>
           ))}
@@ -124,7 +125,12 @@ export function TodoList({ tasks, compact = false }: { tasks: StudyTaskView[]; c
                 ✓
               </button>
               <span className={`min-w-0 flex-1 text-sm ${todo.done ? 'text-[#a1ada6] line-through' : 'text-[#173e2f]'}`}>{todo.text}</span>
-              {task && <span className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold text-white" style={{ background: colorOfTask(userData, task.id, tasks.indexOf(task)) }}>{task.name}</span>}
+              {task && (
+                <span className="flex max-w-[45%] shrink-0 items-center gap-1 rounded-full py-0.5 pl-1 pr-2 text-[10px] font-semibold text-white" style={{ background: colorOfTask(userData, task.id, tasks.indexOf(task)) }}>
+                  <SubjectGlyph icon={iconOfTask(userData, task)} size={13} />
+                  <span className="truncate">{task.name}</span>
+                </span>
+              )}
               {!compact && (
                 <button aria-label="Xoá việc" onClick={() => updateUserData((c) => ({ todos: c.todos.filter((t) => t.id !== todo.id) }))} className="text-[#b9c2bc] opacity-0 transition group-hover:opacity-100 focus:opacity-100">
                   ✕
@@ -207,7 +213,7 @@ function GoalsPlan({ tasks, sessions }: { tasks: StudyTaskView[]; sessions: Sess
             return (
               <div key={task.id}>
                 <div className="flex items-center gap-2 text-sm">
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: color }} />
+                  <SubjectBadge task={task} index={i} size={28} />
                   <span className="min-w-0 flex-1 truncate font-semibold text-[#173e2f]">{task.name}</span>
                   <span className="text-xs text-[#7c8b82]">{hoursText(done)}{goal ? ` / ${goal} giờ` : ''}</span>
                   <div className="flex items-center gap-1">
@@ -350,6 +356,7 @@ function SchedulePlan({ tasks }: { tasks: StudyTaskView[] }) {
                   const task = tasks.find((t) => t.id === item.taskId)
                   return (
                     <div key={item.id} className="flex items-center gap-2 rounded-xl px-2.5 py-2 text-xs text-white" style={{ background: task ? colorOfTask(userData, task.id, tasks.indexOf(task)) : '#8b968f' }}>
+                      {task && <SubjectGlyph icon={iconOfTask(userData, task)} size={15} />}
                       <b>{item.time}</b>
                       <span className="min-w-0 flex-1 truncate">{task?.name ?? 'Môn đã xoá'} · {item.minutes}′</span>
                       <button aria-label="Xoá buổi học" onClick={() => remove(item.id)} className="opacity-70 hover:opacity-100">✕</button>
@@ -408,7 +415,7 @@ function ScheduleForm({ tasks, onSave, onClose }: { tasks: StudyTaskView[]; onSa
             setTaskId(id)
             setMinutes(tasks.find((t) => t.id === id)?.durationMinutes ?? minutes)
           }}
-          options={tasks.map((task, i) => ({ value: task.id, label: task.name, color: colorOfTask(userData, task.id, i) }))}
+          options={tasks.map((task, i) => ({ value: task.id, label: task.name, icon: <SubjectBadge task={task} index={i} size={30} /> }))}
         />
         <Stepper label="Thời lượng" value={minutes} onChange={setMinutes} min={10} max={240} step={5} unit="phút" />
         <button

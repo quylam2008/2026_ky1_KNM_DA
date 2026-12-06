@@ -21,6 +21,7 @@ import {
   type WalletView,
 } from './supabase-api'
 import { Card, Segmented, Sheet, Stepper, TextField, btnPrimary, btnSoft } from './ui'
+import { SubjectBadge } from './subjects'
 import { colorOfTask, newId, updateUserData, useUserData } from './userdata'
 import { tierOrder } from './catalog'
 
@@ -70,7 +71,7 @@ function BarChart({ bars, goal, highlight }: { bars: { label: string; value: num
   )
 }
 
-function Donut({ parts }: { parts: { label: string; value: number; color: string }[] }) {
+function Donut({ parts }: { parts: { label: string; value: number; color: string; taskId?: string }[] }) {
   const total = parts.reduce((sum, part) => sum + part.value, 0)
   let angle = 0
   const stops = parts.map((part) => {
@@ -91,7 +92,7 @@ function Donut({ parts }: { parts: { label: string; value: number; color: string
       <ul className="min-w-0 flex-1 space-y-1.5">
         {parts.slice(0, 6).map((part) => (
           <li key={part.label} className="flex items-center gap-2 text-xs">
-            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: part.color }} />
+            <SubjectBadge task={part.taskId ? { id: part.taskId, name: part.label } : null} color={part.color} size={22} />
             <span className="min-w-0 flex-1 truncate text-[#315140]">{part.label}</span>
             <b className="text-[#173e2f]">{Math.round((part.value / (total || 1)) * 100)}%</b>
           </li>
@@ -148,7 +149,7 @@ export function StatsOverview({ history, tasks, goals }: { history: HistoryView;
   const goal = period === 'year' ? goals.monthlyHours * 60 : goals.dailyMinutes
 
   const subjectParts = [...computeStats(inRange).byTask.entries()]
-    .map(([taskId, entry]) => ({ label: entry.name, value: entry.minutes, color: colorOfTask(userData, taskId, Math.max(0, tasks.findIndex((t) => t.id === taskId))) }))
+    .map(([taskId, entry]) => ({ taskId, label: entry.name, value: entry.minutes, color: colorOfTask(userData, taskId, Math.max(0, tasks.findIndex((t) => t.id === taskId))) }))
     .sort((a, b) => b.value - a.value)
 
   const bestHour = stats.byHour.indexOf(Math.max(...stats.byHour))

@@ -20,6 +20,7 @@ import { setPrefs, scenes, soundNames, themes, usePrefs, type SoundId } from './
 import { chime, useSoundMix } from './sound'
 import { ChoiceList, Segmented, Sheet, Stepper, TextField, Toggle, btnPrimary, btnSoft } from './ui'
 import { colorOfTask, subjectPalette, updateUserData, useUserData } from './userdata'
+import { SubjectBadge, SubjectGlyph, iconOfTask, subjectIconIds, subjectIconNames, type SubjectIconId } from './subjects'
 import { notifyAt, cancelNotification } from './notify'
 
 type Phase = 'focus' | 'short' | 'long'
@@ -434,7 +435,6 @@ export default function TimerCard({
             ? 'Cây đã trưởng thành!'
             : 'Sẵn sàng gieo hạt?'
   const plantName = allPlants.find((plant) => plant.id === plantId)?.name ?? 'Sồi'
-  const taskColor = task ? colorOfTask(userData, task.id, tasks.indexOf(task)) : '#d7b565'
   const activeSounds = (Object.entries(prefs.sounds) as [SoundId, number][]).filter(([, v]) => v > 0)
   const sceneCss = scenes[prefs.scene].css
 
@@ -563,7 +563,7 @@ export default function TimerCard({
               label="Môn học"
               value={task ? `${task.name}` : 'Chọn môn học'}
               hint={task && !pomo.enabled && mode === 'timer' ? `${task.durationMinutes} phút` : undefined}
-              leading={<span className="h-3.5 w-3.5 rounded-full ring-4 ring-white/10" style={{ background: taskColor }} />}
+              leading={task ? <SubjectBadge task={task} index={tasks.indexOf(task)} size={34} /> : <span className="grid h-[34px] w-[34px] place-items-center rounded-[11px] bg-white/10 text-white/60"><SubjectGlyph icon="idea" /></span>}
             />
           </div>
 
@@ -993,7 +993,7 @@ function SubjectSheet({
           value: task.id,
           label: task.name,
           hint: `${task.durationMinutes} phút${userData.archivedTaskIds.includes(task.id) ? ' · đã lưu trữ' : ''}`,
-          color: colorOfTask(userData, task.id, tasks.indexOf(task)),
+          icon: <SubjectBadge task={task} index={tasks.indexOf(task)} size={34} />,
         }))}
       />
       {visible.length === 0 && <p className="py-4 text-center text-sm text-[#7c8b82]">Chưa có môn học nào.</p>}
@@ -1019,6 +1019,9 @@ function SubjectForm({ task, index, onSaved }: { task: StudyTask | null; index: 
   const [name, setName] = useState(task?.name ?? '')
   const [duration, setDuration] = useState(task?.durationMinutes ?? 45)
   const [color, setColor] = useState(task ? colorOfTask(userData, task.id, index) : subjectPalette[index % subjectPalette.length])
+  const [icon, setIcon] = useState<SubjectIconId | null>(task ? iconOfTask(userData, task) : null)
+  // Môn mới: icon tự đoán theo tên cho tới khi người dùng tự chọn.
+  const shownIcon = icon ?? iconOfTask(userData, { id: '', name })
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const archived = task ? userData.archivedTaskIds.includes(task.id) : false
@@ -1029,18 +1032,45 @@ function SubjectForm({ task, index, onSaved }: { task: StudyTask | null; index: 
     const result = task ? await updateStudyTask({ id: task.id, ...input }) : await createStudyTask(input)
     setSaving(false)
     if (!result.success) return setError(result.error)
-    updateUserData((current) => ({ subjectColors: { ...current.subjectColors, [result.data.id]: color } }))
+    updateUserData((current) => ({
+      subjectColors: { ...current.subjectColors, [result.data.id]: color },
+      subjectIcons: { ...current.subjectIcons, [result.data.id]: shownIcon },
+    }))
     onSaved(result.data, !task)
   }
   return (
     <div className="space-y-4">
-      <TextField label="Tên môn" value={name} onChange={setName} maxLength={50} placeholder="Ví dụ: Vật lý" />
+      <div className="flex items-end gap-3">
+        <SubjectBadge icon={shownIcon} color={color} size={52} />
+        <div className="min-w-0 flex-1">
+          <TextField label="Tên môn" value={name} onChange={setName} maxLength={50} placeholder="Ví dụ: Vật lý" />
+        </div>
+      </div>
+      <div>
+        <p className="mb-1.5 text-xs font-semibold text-[#557163]">Icon môn</p>
+        <div className="grid grid-cols-5 gap-2">
+          {subjectIconIds.map((id) => (
+            <button
+              key={id}
+              type="button"
+              title={subjectIconNames[id]}
+              aria-label={subjectIconNames[id]}
+              aria-pressed={shownIcon === id}
+              onClick={() => setIcon(id)}
+              className={`grid h-12 place-items-center rounded-2xl transition ${shownIcon === id ? 'text-white' : 'bg-white text-[#4c6156] shadow-sm hover:bg-[#f3f7f2]'}`}
+              style={shownIcon === id ? { background: color } : undefined}
+            >
+              <SubjectGlyph icon={id} size={22} />
+            </button>
+          ))}
+        </div>
+      </div>
       <div>
         <p className="mb-1.5 text-xs font-semibold text-[#557163]">Thời lượng mặc định</p>
         <Stepper value={duration} onChange={setDuration} min={5} max={240} step={5} unit="phút" />
       </div>
       <div>
-        <p className="mb-1.5 text-xs font-semibold text-[#557163]">Màu môn (dùng cho biểu đồ)</p>
+        <p className="mb-1.5 text-xs font-semibold text-[#557163]">Màu môn</p>
         <div className="flex flex-wrap gap-2">
           {subjectPalette.map((swatch) => (
             <button

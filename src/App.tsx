@@ -91,7 +91,7 @@ import ForestView from './Forest'
 import Planner, { TodayGlance, TodoList, rescheduleReminders } from './Planner'
 import { Achievements, StatsOverview } from './Stats'
 import { Appearance, DangerZone, HoloPlantPanel, Onboarding, Reminders, applyReminders } from './Settings'
-import { builtInQuotes, setPrefs, themes, usePrefs } from './prefs'
+import { builtInQuotes, getPrefs, isDarkMode, setPrefs, themes, usePrefs } from './prefs'
 import { Segmented, Sheet, Stepper, Toggle } from './ui'
 import { getUserData, setUserDataErrorHandler, syncUserData, useUserData } from './userdata'
 import { tierUnlockedPlantIds } from './catalog'
@@ -427,6 +427,21 @@ function Field({
   )
 }
 
+function DarkToggle() {
+  const dark = isDarkMode(usePrefs())
+  return (
+    <button
+      type="button"
+      onClick={() => setPrefs({ dark: dark ? 'light' : 'dark', ...(dark && getPrefs().theme === 'night' ? { theme: 'forest' } : {}) })}
+      aria-label={dark ? 'Chuyển sang nền sáng' : 'Chuyển sang nền tối'}
+      title={dark ? 'Nền sáng' : 'Nền tối'}
+      className="grid h-10 w-10 place-items-center rounded-full border border-[#e2e9e2] bg-white text-[#315442]"
+    >
+      <Icon name={dark ? 'sun' : 'moon'} size={18} />
+    </button>
+  )
+}
+
 function Header({ title, subtitle }: { title?: string; subtitle?: string }) {
   const notifications = useContext(NotificationContext)
   return (
@@ -446,6 +461,7 @@ function Header({ title, subtitle }: { title?: string; subtitle?: string }) {
         )}
       </div>
       <div className="flex items-center gap-2">
+        <DarkToggle />
         <div className="flex h-10 items-center gap-1.5 rounded-full bg-[#fff2dc] px-3 text-[#b36a2e]">
           <Icon name="flame" size={18} />
           <b className="text-xs">{notifications?.streak ?? 0}</b>
@@ -494,9 +510,9 @@ function AppGroups({
   >(null)
   const [monitorError, setMonitorError] = useState('')
   const groups = [
-    { key: 'red', label: 'Đỏ', note: 'Cảnh báo khi mở', color: '#cf6757', bg: '#fff0ed' },
-    { key: 'yellow', label: 'Vàng', note: 'Nhắc nhở', color: '#c89637', bg: '#fff7e6' },
-    { key: 'green', label: 'Xanh', note: 'Được phép', color: '#4d8a69', bg: '#edf6ef' },
+    { key: 'red', label: 'Đỏ', note: 'Cảnh báo khi mở', color: '#cf6757' },
+    { key: 'yellow', label: 'Vàng', note: 'Nhắc nhở', color: '#c89637' },
+    { key: 'green', label: 'Xanh', note: 'Được phép', color: '#4d8a69' },
   ]
   // Danh sách app có thể đến sau (quét máy) nên chọn sẵn app đầu tiên khi lựa chọn cũ không còn.
   useEffect(() => {
@@ -684,7 +700,7 @@ function AppGroups({
           <div
             key={g.label}
             className="rounded-[20px] border border-black/[.04] p-3"
-            style={{ background: g.bg }}
+            style={{ background: `${g.color}17` }}
           >
             <div className="mb-3 flex items-center justify-between">
               <span className="text-xs font-bold" style={{ color: g.color }}>
@@ -2470,15 +2486,19 @@ export default function FocustApp() {
     return () => window.removeEventListener('online', onOnline)
   }, [])
   // Chủ đề màu: đổi biến CSS dùng chung cho toàn app.
+  const dark = isDarkMode(prefs)
   useEffect(() => {
     const theme = themes[prefs.theme]
     const root = document.documentElement.style
     root.setProperty('--brand', theme.card)
     root.setProperty('--accent', theme.accent)
-    root.setProperty('--page', theme.page)
-    root.setProperty('--shell', theme.shell)
+    root.setProperty('--page', dark ? '#0f141c' : theme.page)
+    root.setProperty('--shell', dark ? '#151b25' : theme.shell)
     document.documentElement.dataset.theme = prefs.theme
-  }, [prefs.theme])
+    if (dark) document.documentElement.dataset.dark = ''
+    else delete document.documentElement.dataset.dark
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#151b25' : theme.shell)
+  }, [prefs.theme, dark])
   useEffect(() => {
     if (!authed || !user) return
     let active = true
@@ -2723,12 +2743,12 @@ export default function FocustApp() {
     () =>
       page === 'home' || !user ? null : page === 'planner' ? (
         <>
-          <Header title="Kế hoạch" subtitle="VIỆC HÔM NAY, MỤC TIÊU, LỊCH THI" />
+          <Header title="Kế hoạch" subtitle="LÊN KẾ HOẠCH HỌC" />
           <Planner tasks={tasks} sessions={history.sessions} />
         </>
       ) : page === 'forest' ? (
         <>
-          <Header title="Khu rừng" subtitle="MỖI CÂY LÀ MỘT LẦN TẬP TRUNG" />
+          <Header title="Khu rừng" subtitle="MỖI CÂY MỘT LẦN HỌC" />
           <div className="px-5 pb-4">
             <Segmented
               options={[['forest', 'Khu rừng'], ['collection', 'Bộ sưu tập'], ['shop', 'Cửa hàng']] as const}

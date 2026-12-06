@@ -4,12 +4,14 @@ import { useSyncExternalStore } from 'react'
 
 export type ThemeId = 'forest' | 'night' | 'ocean' | 'sakura' | 'autumn'
 export type SceneId = 'none' | 'forest' | 'sea' | 'stars' | 'sunset'
+export type DarkMode = 'auto' | 'light' | 'dark'
 export type ClockStyle = 'ring' | 'hourglass' | 'digits'
 export type SoundId = 'rain' | 'wind' | 'cafe' | 'fire' | 'waves' | 'birds' | 'white'
 
 export type Prefs = {
   pomodoro: { enabled: boolean; focus: number; short: number; long: number; rounds: number; autoBreak: boolean }
   theme: ThemeId
+  dark: DarkMode
   scene: SceneId
   clock: ClockStyle
   minimal: boolean
@@ -25,6 +27,7 @@ export type Prefs = {
 export const defaultPrefs: Prefs = {
   pomodoro: { enabled: false, focus: 25, short: 5, long: 15, rounds: 4, autoBreak: true },
   theme: 'forest',
+  dark: 'auto',
   scene: 'none',
   clock: 'ring',
   minimal: false,
@@ -64,6 +67,16 @@ export function setPrefs(patch: Partial<Prefs> | ((prefs: Prefs) => Partial<Pref
   localStorage.setItem(KEY, JSON.stringify(next))
   listeners.forEach((listener) => listener())
 }
+
+// Chế độ tối: theo lựa chọn, hoặc theo máy khi để Tự động. Chủ đề Đêm tối luôn là tối.
+const systemDark = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-color-scheme: dark)').matches
+export const isDarkMode = (prefs: Prefs) =>
+  prefs.theme === 'night' || prefs.dark === 'dark' || (prefs.dark === 'auto' && systemDark())
+if (typeof matchMedia !== 'undefined')
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    current = { ...current }
+    listeners.forEach((listener) => listener())
+  })
 
 export function usePrefs() {
   return useSyncExternalStore(

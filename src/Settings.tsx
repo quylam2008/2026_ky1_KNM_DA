@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { deleteAccount } from './supabase-api'
-import { builtInQuotes, scenes, setPrefs, themes, usePrefs, type SceneId, type ThemeId } from './prefs'
+import { builtInQuotes, scenes, setPrefs, themes, usePrefs, type DarkMode, type SceneId, type ThemeId } from './prefs'
 import { Card, Segmented, Sheet, Stepper, TextField, Toggle, btnPrimary, btnSoft } from './ui'
 import { cancelNotification, notifyRepeating } from './notify'
 import { PlantSvg } from './plants'
@@ -23,6 +23,15 @@ export function Appearance() {
   const prefs = usePrefs()
   return (
     <div className="space-y-4">
+      <Card>
+        <h3 className="mb-3 font-serif text-base font-bold text-[#173e2f]">Chế độ tối</h3>
+        <Segmented<DarkMode>
+          value={prefs.dark}
+          onChange={(dark) => setPrefs({ dark })}
+          options={[['auto', 'Theo máy'], ['light', '☀️ Sáng'], ['dark', '🌙 Tối']]}
+        />
+        {prefs.theme === 'night' && <p className="mt-2 text-[11px] text-[#7c8b82]">Chủ đề Đêm tối luôn dùng nền tối.</p>}
+      </Card>
       <Card>
         <h3 className="mb-3 font-serif text-base font-bold text-[#173e2f]">Chủ đề màu</h3>
         <div className="grid grid-cols-5 gap-2">

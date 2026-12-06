@@ -14,6 +14,7 @@ export type GardenDecor = { id: string; item: string; x: number; y: number }
 
 export type UserData = {
   subjectColors: Record<string, string>
+  subjectIcons: Record<string, string>
   archivedTaskIds: string[]
   weeklyGoalHours: number
   subjectGoals: Record<string, number>
@@ -32,6 +33,7 @@ export type UserData = {
 
 export const emptyUserData: UserData = {
   subjectColors: {},
+  subjectIcons: {},
   archivedTaskIds: [],
   weeklyGoalHours: 14,
   subjectGoals: {},
