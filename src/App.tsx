@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type FormEvent,
   type ReactNode,
 } from 'react'
@@ -709,6 +710,8 @@ function TimerCard({
   // Bấm giờ: đếm lên, tối đa STOPWATCH_SECONDS; cây lớn theo thời lượng môn học đã chọn.
   const [mode, setMode] = useState<'timer' | 'stopwatch'>('timer')
   const [ambient, setAmbient] = useState<AmbientKind>('off')
+  const [throwing, setThrowing] = useState(false)
+  const stopThrowing = useCallback(() => setThrowing(false), [])
   useAmbientSound(ambient, running)
   const fullSeconds = mode === 'stopwatch' ? STOPWATCH_SECONDS : minutes * 60
   const pickDuration = (nextMinutes: number) => {
@@ -831,6 +834,7 @@ function TimerCard({
     setRunning(false)
     setRemaining(fullSeconds)
     setWilted(true)
+    setThrowing(true)
     setMonitorMessage('Bạn đã bỏ cuộc, cây đã héo. Bắt đầu lại khi sẵn sàng nhé.')
     try {
       await stopFocusAppMonitoring(HOLO_IDLE)
@@ -869,6 +873,7 @@ function TimerCard({
   }
   return (
     <section className="mx-5 overflow-hidden rounded-[30px] bg-[#174d38] px-5 pb-5 pt-5 text-white shadow-[0_16px_36px_rgba(21,69,50,.18)]">
+      {throwing && <ThrowBurst onDone={stopThrowing} />}
       <div className="mb-2 flex items-start justify-between">
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[.19em] text-white/55">
@@ -2674,6 +2679,113 @@ function WarningModal({
   )
 }
 
+// Bỏ cuộc: ném dislike, cà chua, trứng từ hai bên màn hình vào giữa.
+function ThrowBurst({ onDone }: { onDone: () => void }) {
+  const items = useMemo(
+    () =>
+      Array.from({ length: 26 }, (_, i) => {
+        const fromLeft = i % 2 === 0
+        return {
+          emoji: ['👎', '🍅', '🥚', '👎', '🍅', '🥚', '😖'][i % 7],
+          top: 10 + Math.random() * 70,
+          fromLeft,
+          dx: (fromLeft ? 1 : -1) * (35 + Math.random() * 30),
+          rot: (Math.random() - 0.5) * 720,
+          delay: Math.random() * 0.9,
+          size: 26 + Math.random() * 22,
+        }
+      }),
+    [],
+  )
+  useEffect(() => {
+    const id = window.setTimeout(onDone, 2600)
+    return () => window.clearTimeout(id)
+  }, [onDone])
+  return (
+    <div className="pointer-events-none fixed inset-0 z-[60] overflow-hidden" aria-hidden="true">
+      {items.map((item, i) => (
+        <span
+          key={i}
+          className="throw-item absolute"
+          style={
+            {
+              top: `${item.top}%`,
+              [item.fromLeft ? 'left' : 'right']: '-60px',
+              fontSize: item.size,
+              animationDelay: `${item.delay}s`,
+              '--dx': `${item.dx}vw`,
+              '--rot': `${item.rot}deg`,
+            } as CSSProperties
+          }
+        >
+          {item.emoji}
+        </span>
+      ))}
+    </div>
+  )
+}
+
+// Hoàn thành: pháo hoa vẽ bằng canvas, tự tắt sau vài giây.
+function Fireworks({ onDone }: { onDone: () => void }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const canvas = canvasRef.current
+    const ctx = canvas?.getContext('2d')
+    if (!canvas || !ctx) return
+    const resize = () => {
+      canvas.width = window.innerWidth
+      canvas.height = window.innerHeight
+    }
+    resize()
+    const colors = ['#d8bb64', '#ff7a59', '#7fd1a0', '#ffffff', '#ffb3c7', '#8ec5ff']
+    type Spark = { x: number; y: number; vx: number; vy: number; life: number; color: string }
+    const sparks: Spark[] = []
+    const burst = () => {
+      const x = canvas.width * (0.15 + Math.random() * 0.7)
+      const y = canvas.height * (0.12 + Math.random() * 0.4)
+      const color = colors[Math.floor(Math.random() * colors.length)]
+      for (let i = 0; i < 70; i++) {
+        const angle = (Math.PI * 2 * i) / 70
+        const speed = 2 + Math.random() * 4
+        sparks.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: 1, color })
+      }
+    }
+    let frame = 0
+    let raf = 0
+    const tick = () => {
+      frame++
+      if (frame < 170 && frame % 22 === 1) burst()
+      ctx.clearRect(0, 0, canvas.width, canvas.height)
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const s = sparks[i]
+        s.x += s.vx
+        s.y += s.vy
+        s.vy += 0.06
+        s.vx *= 0.985
+        s.life -= 0.012
+        if (s.life <= 0) {
+          sparks.splice(i, 1)
+          continue
+        }
+        ctx.globalAlpha = s.life
+        ctx.fillStyle = s.color
+        ctx.beginPath()
+        ctx.arc(s.x, s.y, 2.6, 0, Math.PI * 2)
+        ctx.fill()
+      }
+      if (frame < 170 || sparks.length) raf = requestAnimationFrame(tick)
+      else onDone()
+    }
+    raf = requestAnimationFrame(tick)
+    window.addEventListener('resize', resize)
+    return () => {
+      cancelAnimationFrame(raf)
+      window.removeEventListener('resize', resize)
+    }
+  }, [onDone])
+  return <canvas ref={canvasRef} className="pointer-events-none fixed inset-0 z-[60]" aria-hidden="true" />
+}
+
 function CelebrationModal({
   minutes,
   coins,
@@ -2876,6 +2988,8 @@ export default function FocustApp() {
   const [focusProgress, setFocusProgress] =
     useState<FocusProgressView>(normalizeFocusProgress())
   const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const [fireworks, setFireworks] = useState(false)
+  const stopFireworks = useCallback(() => setFireworks(false), [])
   const [celebration, setCelebration] = useState<{
     minutes: number
     coins: number
@@ -3048,6 +3162,7 @@ export default function FocustApp() {
         setWallet(result.wallet)
         setFocusProgress(normalizeFocusProgress(result.focusProgress))
         void refreshNotifications()
+        setFireworks(true)
         setCelebration({
           minutes,
           coins: result.coinsAdded,
@@ -3264,6 +3379,7 @@ export default function FocustApp() {
         {notice && <AppNotice message={notice} onClose={() => setNotice('')} />}
         {warning && <WarningModal {...warning} onClose={() => setWarning(null)} />}
         {vip && <VipModal onClose={() => setVip(false)} />}
+        {fireworks && <Fireworks onDone={stopFireworks} />}
         {celebration && (
           <CelebrationModal {...celebration} onClose={() => setCelebration(null)} />
         )}
