@@ -442,8 +442,10 @@ export const recordFocusSession = (input: {
   minutes: number
   taskId: string
   plantId: string | null
+  gardenId?: string | null
 }) =>
   request<{
+    garden: { id: string; name: string } | null
     profile: AppUserView
     ranking: RankingView
     wallet: WalletView
@@ -456,3 +458,73 @@ export const recordFocusSession = (input: {
     body: JSON.stringify(input),
     },
   )
+
+export type PublicUserView = {
+  id: string
+  name: string
+  username: string
+  focusMinutes: number
+  streak: number
+  tier: string
+}
+
+export type FeedPostView = {
+  id: string
+  userId: string
+  kind: 'post' | 'session' | 'tier'
+  text: string
+  minutes?: number
+  plantId?: string | null
+  taskName?: string
+  createdAt: string
+  likes: string[]
+}
+
+export type SharedGardenView = {
+  id: string
+  name: string
+  ownerId: string
+  memberIds: string[]
+  trees: { id: string; userId: string; plantId: string | null; minutes: number; completedAt: string }[]
+  createdAt: string
+}
+
+export type SocialView = {
+  friends: PublicUserView[]
+  incoming: PublicUserView[]
+  outgoing: PublicUserView[]
+  users: PublicUserView[]
+  feed: FeedPostView[]
+  gardens: SharedGardenView[]
+}
+
+export type UserSearchResult = PublicUserView & {
+  relation: 'friend' | 'incoming' | 'outgoing' | 'none'
+}
+
+const post = (path: string, body: unknown = {}) =>
+  request<{ social: SocialView }>(path, { method: 'POST', body: JSON.stringify(body) }).then(
+    (result) => result.social,
+  )
+
+export const getSocial = () => request<SocialView>('social')
+export const searchUsers = (query: string) =>
+  request<{ users: UserSearchResult[] }>(`users/search?q=${encodeURIComponent(query)}`).then(
+    (result) => result.users,
+  )
+export const sendFriendRequest = (userId: string) => post('friends/request', { userId })
+export const acceptFriendRequest = (userId: string) => post('friends/accept', { userId })
+export const removeFriendship = (userId: string) => post('friends/remove', { userId })
+export const sharePost = (input: { text: string; shareLastSession?: boolean }) => post('feed', input)
+export const togglePostLike = (authorId: string, postId: string) =>
+  post(`feed/${encodeURIComponent(authorId)}/${encodeURIComponent(postId)}/like`)
+export const deleteFeedPost = (postId: string) =>
+  request<{ social: SocialView }>(`feed/${encodeURIComponent(postId)}`, { method: 'DELETE' }).then(
+    (result) => result.social,
+  )
+export const createSharedGarden = (input: { name: string; memberIds: string[] }) =>
+  post('gardens', input)
+export const inviteToSharedGarden = (gardenId: string, userId: string) =>
+  post(`gardens/${encodeURIComponent(gardenId)}/invite`, { userId })
+export const leaveSharedGarden = (gardenId: string) =>
+  post(`gardens/${encodeURIComponent(gardenId)}/leave`)

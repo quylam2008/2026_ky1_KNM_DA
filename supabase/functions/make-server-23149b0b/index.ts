@@ -3,6 +3,7 @@ import { Hono } from 'npm:hono'
 import { cors } from 'npm:hono/cors'
 import { logger } from 'npm:hono/logger'
 import * as kv from './kv_store.ts'
+import * as social from './social.ts'
 
 type Group = 'red' | 'yellow' | 'green'
 type Profile = {
@@ -1111,6 +1112,7 @@ app.post(`${prefix}/focus-sessions`, async (c) => {
   const plantId = typeof body.plantId === 'string' ? body.plantId : null
   if (plantId && !(await canUsePlant(auth.user.id, plantId)))
     return c.json({ error: 'Cây đã chọn không thuộc khu vườn của bạn.' }, 400)
+  const gardenId = typeof body.gardenId === 'string' ? body.gardenId : null
 
   const today = getTodayDateKey()
   const previousDay = getPreviousDateKey(today)
@@ -1178,8 +1180,16 @@ app.post(`${prefix}/focus-sessions`, async (c) => {
     `${task.name}: ${minutes} phút. ${coinsAdded > 0 ? `Bạn đã nhận thêm ${coinsAdded} Xu. ` : ''}Chuỗi hiện tại: ${streak} ngày.`,
   )
   const focusProgress = await getFocusProgress(auth.user.id)
+  const garden = gardenId
+    ? await social.plantInGarden(kv, auth.user.id, gardenId, plantId, minutes)
+    : null
+  const previousTier = tierProgress(auth.profile.focusMinutes).tier
+  const newTier = tierProgress(totalFocusMinutes).tier
+  if (newTier !== previousTier)
+    await social.addPost(kv, auth.user.id, { kind: 'tier', text: `Đã lên cấp ${newTier}!` })
 
   return c.json({
+    garden: garden ? { id: garden.id, name: garden.name } : null,
     profile,
     ranking: await buildRanking(profile),
     wallet: await getWallet(auth.user.id),
@@ -1195,5 +1205,188 @@ app.get(`${prefix}/ranking`, async (c) => {
     : undefined
   return c.json(await buildRanking(profile))
 })
+
+const publicUser = (profile: social.SocialProfile) => ({
+  id: profile.id,
+  name: profile.name,
+  username: profile.username,
+  focusMinutes: profile.focusMinutes,
+  streak: profile.streak,
+  tier: tierProgress(profile.focusMinutes).tier,
+})
+
+const socialRoute = (handler: (c: any, auth: { user: { id: string }; profile: Profile }) => Promise<Response>) =>
+  async (c: any) => {
+    const auth = await requireUser(c)
+    if ('response' in auth) return auth.response
+    try {
+      return await handler(c, auth)
+    } catch (error) {
+      if (error instanceof social.SocialError) return c.json({ error: error.message }, error.status)
+      throw error
+    }
+  }
+
+const buildSocial = async (userId: string) => {
+  const [state, feed, gardens] = await Promise.all([
+    social.getFriendState(kv, userId),
+    social.getFeed(kv, userId),
+    social.getGardens(kv, userId),
+  ])
+  const ids = [
+    ...new Set([
+      userId,
+      ...state.friends,
+      ...state.incoming,
+      ...state.outgoing,
+      ...gardens.flatMap((garden) => garden.memberIds),
+    ]),
+  ]
+  const profiles = await social.getProfiles(kv, ids)
+  const users = (list: string[]) =>
+    list.flatMap((id) => (profiles.has(id) ? [publicUser(profiles.get(id)!)] : []))
+  return {
+    friends: users(state.friends),
+    incoming: users(state.incoming),
+    outgoing: users(state.outgoing),
+    users: users(ids),
+    feed,
+    gardens,
+  }
+}
+
+app.get(`${prefix}/social`, socialRoute(async (c, auth) => c.json(await buildSocial(auth.user.id))))
+
+app.get(
+  `${prefix}/users/search`,
+  socialRoute(async (c, auth) => {
+    const query = (c.req.query('q') ?? '').trim().toLowerCase().replace(/^@/, '')
+    if (query.length < 2) return c.json({ users: [] })
+    const [profiles, state] = await Promise.all([
+      kv.getByPrefix('profile:') as Promise<Profile[]>,
+      social.getFriendState(kv, auth.user.id),
+    ])
+    const users = profiles
+      .filter(
+        (profile) =>
+          typeof profile?.id === 'string' &&
+          profile.id !== auth.user.id &&
+          (profile.username?.toLowerCase().includes(query) ||
+            profile.name?.toLowerCase().includes(query)),
+      )
+      .slice(0, 20)
+      .map((profile) => ({ ...publicUser(profile), relation: social.relationOf(state, profile.id) }))
+    return c.json({ users })
+  }),
+)
+
+app.post(
+  `${prefix}/friends/request`,
+  socialRoute(async (c, auth) => {
+    const { userId } = await c.req.json()
+    if (typeof userId !== 'string') return c.json({ error: 'Người dùng không hợp lệ.' }, 400)
+    const result = await social.requestFriend(kv, auth.user.id, userId)
+    await addNotification(
+      userId,
+      'system',
+      result === 'accepted' ? 'Đã thành bạn bè' : 'Lời mời kết bạn',
+      result === 'accepted'
+        ? `${auth.profile.name} đã chấp nhận kết bạn.`
+        : `${auth.profile.name} (@${auth.profile.username}) muốn kết bạn với bạn.`,
+    )
+    return c.json({ result, social: await buildSocial(auth.user.id) })
+  }),
+)
+
+app.post(
+  `${prefix}/friends/accept`,
+  socialRoute(async (c, auth) => {
+    const { userId } = await c.req.json()
+    if (typeof userId !== 'string') return c.json({ error: 'Người dùng không hợp lệ.' }, 400)
+    await social.acceptFriend(kv, auth.user.id, userId)
+    await addNotification(userId, 'system', 'Đã thành bạn bè', `${auth.profile.name} đã chấp nhận kết bạn.`)
+    return c.json({ social: await buildSocial(auth.user.id) })
+  }),
+)
+
+app.post(
+  `${prefix}/friends/remove`,
+  socialRoute(async (c, auth) => {
+    const { userId } = await c.req.json()
+    if (typeof userId !== 'string') return c.json({ error: 'Người dùng không hợp lệ.' }, 400)
+    await social.removeFriend(kv, auth.user.id, userId)
+    return c.json({ social: await buildSocial(auth.user.id) })
+  }),
+)
+
+app.post(
+  `${prefix}/feed`,
+  socialRoute(async (c, auth) => {
+    const body = await c.req.json()
+    const text = social.cleanPostText(body.text)
+    if (body.shareLastSession === true) {
+      const sessions = await kv.get(`focus-sessions:${auth.user.id}`)
+      const last = Array.isArray(sessions) ? sessions[sessions.length - 1] : null
+      if (!last) return c.json({ error: 'Bạn chưa có phiên học nào để chia sẻ.' }, 400)
+      await social.addPost(kv, auth.user.id, {
+        kind: 'session',
+        text,
+        minutes: last.minutes,
+        plantId: last.plantId ?? null,
+        taskName: last.taskName,
+      })
+    } else {
+      if (!text) return c.json({ error: 'Hãy viết vài chữ trước khi chia sẻ.' }, 400)
+      await social.addPost(kv, auth.user.id, { kind: 'post', text })
+    }
+    return c.json({ social: await buildSocial(auth.user.id) })
+  }),
+)
+
+app.post(
+  `${prefix}/feed/:authorId/:postId/like`,
+  socialRoute(async (c, auth) => {
+    await social.toggleLike(kv, auth.user.id, c.req.param('authorId'), c.req.param('postId'))
+    return c.json({ social: await buildSocial(auth.user.id) })
+  }),
+)
+
+app.delete(
+  `${prefix}/feed/:postId`,
+  socialRoute(async (c, auth) => {
+    await social.deletePost(kv, auth.user.id, c.req.param('postId'))
+    return c.json({ social: await buildSocial(auth.user.id) })
+  }),
+)
+
+app.post(
+  `${prefix}/gardens`,
+  socialRoute(async (c, auth) => {
+    const body = await c.req.json()
+    const garden = await social.createGarden(kv, auth.user.id, body.name, body.memberIds ?? [])
+    for (const memberId of garden.memberIds.filter((id) => id !== auth.user.id))
+      await addNotification(memberId, 'system', 'Vườn chung mới', `${auth.profile.name} đã mời bạn vào vườn "${garden.name}".`)
+    return c.json({ garden, social: await buildSocial(auth.user.id) })
+  }),
+)
+
+app.post(
+  `${prefix}/gardens/:id/invite`,
+  socialRoute(async (c, auth) => {
+    const { userId } = await c.req.json()
+    if (typeof userId !== 'string') return c.json({ error: 'Người dùng không hợp lệ.' }, 400)
+    const garden = await social.inviteToGarden(kv, auth.user.id, c.req.param('id'), userId)
+    await addNotification(userId, 'system', 'Vườn chung mới', `${auth.profile.name} đã mời bạn vào vườn "${garden.name}".`)
+    return c.json({ social: await buildSocial(auth.user.id) })
+  }),
+)
+
+app.post(
+  `${prefix}/gardens/:id/leave`,
+  socialRoute(async (c, auth) => {
+    await social.leaveGarden(kv, auth.user.id, c.req.param('id'))
+    return c.json({ social: await buildSocial(auth.user.id) })
+  }),
+)
 
 Deno.serve(app.fetch)

@@ -36,6 +36,7 @@ import {
   logoutAppUser,
   purchasePlant,
   recordFocusSession,
+  sharePost,
   requestPasswordReset,
   signupAppUser,
   syncDetectedApps,
@@ -61,8 +62,9 @@ import {
 import { supabase } from './supabaseClient'
 import DemoAdminPanel from './DemoAdminPanel'
 import { PlantSvg } from './plants'
+import Social, { type ActiveGarden } from './Social'
 
-type Page = 'home' | 'ranking' | 'garden' | 'shop' | 'account'
+type Page = 'home' | 'ranking' | 'social' | 'garden' | 'shop' | 'account'
 type AuthPage = 'login' | 'signup' | 'forgot'
 type AccountSection = 'profile' | 'goals' | 'devices' | 'notifications' | 'demo'
 type NotificationContextValue = { unreadCount: number; streak: number; onOpen: () => void }
@@ -98,8 +100,17 @@ type IconName =
   | 'x'
   | 'trophy'
   | 'scan'
+  | 'users'
 
 const icons: Record<IconName, ReactNode> = {
+  users: (
+    <>
+      <circle cx="9" cy="8" r="3.2" />
+      <path d="M3 19c.6-3.3 3-5 6-5s5.4 1.7 6 5" />
+      <circle cx="17" cy="9" r="2.5" />
+      <path d="M16.5 14c2.3.1 4 1.5 4.5 4" />
+    </>
+  ),
   home: (
     <>
       <path d="m3 11 9-8 9 8" />
@@ -1563,7 +1574,9 @@ function Home({
   onTaskUpdated,
   tasks,
   onWarn,
+  gardenName,
 }: {
+  gardenName: string | null
   apps: FocusApp[]
   goals: GoalSettingsView
   focusProgress: FocusProgressView
@@ -1590,6 +1603,11 @@ function Home({
         <h1 className="font-serif text-[29px] font-semibold tracking-[-.04em] text-[#173e2f]">
           {name}
         </h1>
+        {gardenName && (
+          <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-[#e2ede2] px-3 py-1 text-[11px] font-semibold text-[#174d38]">
+            🌳 Đang trồng cho vườn chung “{gardenName}”
+          </p>
+        )}
       </div>
       <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-1">
       <div className="lg:sticky lg:top-6">
@@ -2563,12 +2581,13 @@ function BottomNav({ page, setPage }: { page: Page; setPage: (p: Page) => void }
   const items: [Page, IconName, string][] = [
     ['home', 'home', 'Trang chủ'],
     ['ranking', 'trophy', 'Xếp hạng'],
+    ['social', 'users', 'Bạn bè'],
     ['garden', 'leaf', 'Khu vườn'],
     ['shop', 'store', 'Cửa hàng'],
     ['account', 'user', 'Tài khoản'],
   ]
   return (
-    <nav className="sticky bottom-0 z-30 grid grid-cols-5 border-t border-[#e8ece7] bg-white/95 px-1 pb-[max(10px,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl lg:order-first lg:top-0 lg:flex lg:h-[100dvh] lg:flex-col lg:gap-1 lg:border-r lg:border-t-0 lg:px-4 lg:pt-7">
+    <nav className="sticky bottom-0 z-30 grid grid-cols-6 border-t border-[#e8ece7] bg-white/95 px-1 pb-[max(10px,env(safe-area-inset-bottom))] pt-2 backdrop-blur-xl lg:order-first lg:top-0 lg:flex lg:h-[100dvh] lg:flex-col lg:gap-1 lg:border-r lg:border-t-0 lg:px-4 lg:pt-7">
       <div className="mb-6 hidden px-2 lg:block">
         <AppLogo />
       </div>
@@ -2857,13 +2876,18 @@ function CelebrationModal({
   minutes,
   coins,
   plantId,
+  gardenName,
   onClose,
+  onShare,
 }: {
   minutes: number
   coins: number
   plantId: string | null
+  gardenName: string | null
   onClose: () => void
+  onShare: () => Promise<boolean>
 }) {
+  const [shared, setShared] = useState(false)
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#112d23]/60 p-6 backdrop-blur-[2px]"
@@ -2885,9 +2909,19 @@ function CelebrationModal({
           <Icon name="coin" size={16} className="text-[#d8bb64]" />
           {coins > 0 ? `+${coins} Xu` : 'Học đủ 25 phút để nhận Xu'}
         </div>
+        {gardenName && (
+          <p className="mt-3 text-xs text-white/70">Đã trồng vào vườn chung “{gardenName}”.</p>
+        )}
+        <button
+          disabled={shared}
+          onClick={async () => setShared(await onShare())}
+          className="mt-6 w-full rounded-2xl bg-white/10 py-3 text-sm font-bold text-white disabled:opacity-60"
+        >
+          {shared ? '✓ Đã chia sẻ lên bảng tin' : 'Chia sẻ với bạn bè'}
+        </button>
         <button
           onClick={onClose}
-          className="mt-6 w-full rounded-2xl bg-[#d8bb64] py-3.5 text-sm font-bold text-[#173f31]"
+          className="mt-2 w-full rounded-2xl bg-[#d8bb64] py-3.5 text-sm font-bold text-[#173f31]"
         >
           Tiếp tục
         </button>
@@ -3061,7 +3095,20 @@ export default function FocustApp() {
     minutes: number
     coins: number
     plantId: string | null
+    gardenName: string | null
   } | null>(null)
+  const [activeGarden, setActiveGardenState] = useState<ActiveGarden>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('focust-active-garden') ?? 'null') as ActiveGarden
+    } catch {
+      return null
+    }
+  })
+  const setActiveGarden = useCallback((garden: ActiveGarden) => {
+    setActiveGardenState(garden)
+    if (garden) localStorage.setItem('focust-active-garden', JSON.stringify(garden))
+    else localStorage.removeItem('focust-active-garden')
+  }, [])
   const loadData = useCallback(async () => {
     try {
       const data = await getBootstrap()
@@ -3223,7 +3270,12 @@ export default function FocustApp() {
   const completeSession = useCallback(
     async (minutes: number, taskId: string, plantId: string | null) => {
       try {
-        const result = await recordFocusSession({ minutes, taskId, plantId })
+        const result = await recordFocusSession({
+          minutes,
+          taskId,
+          plantId,
+          gardenId: activeGarden?.id ?? null,
+        })
         setUser(result.profile)
         setRanking(result.ranking)
         setWallet(result.wallet)
@@ -3234,12 +3286,13 @@ export default function FocustApp() {
           minutes,
           coins: result.coinsAdded,
           plantId,
+          gardenName: result.garden?.name ?? null,
         })
       } catch (error) {
         setNotice(error instanceof Error ? error.message : 'Chưa thể lưu phiên học.')
       }
     },
-    [refreshNotifications],
+    [activeGarden?.id, refreshNotifications],
   )
   const markRead = useCallback(async (id: string) => {
     try {
@@ -3290,6 +3343,16 @@ export default function FocustApp() {
     () =>
       page === 'home' ? null : page === 'ranking' && ranking ? (
         <Ranking ranking={ranking} />
+      ) : page === 'social' && user ? (
+        <>
+          <Header title="Bạn bè" subtitle="CÙNG HỌC, CÙNG TRỒNG RỪNG" />
+          <Social
+            currentUserId={user.id}
+            activeGarden={activeGarden}
+            onActiveGardenChange={setActiveGarden}
+            onNotify={setNotice}
+          />
+        </>
       ) : page === 'garden' ? (
         <Garden
           ownedPlantIds={accessiblePlantIds}
@@ -3364,6 +3427,7 @@ export default function FocustApp() {
       ) : null,
     [
       accessiblePlantIds,
+      activeGarden,
       demoMode,
       favoritePlantIds,
       goals,
@@ -3372,6 +3436,7 @@ export default function FocustApp() {
       plantImages,
       ranking,
       refreshNotifications,
+      setActiveGarden,
       toggleFavoritePlant,
       user,
       wallet,
@@ -3400,9 +3465,10 @@ export default function FocustApp() {
             )
           }
           onWarn={(type, app) => setWarning({ type, app })}
+          gardenName={activeGarden?.name ?? null}
         />
     ),
-    [accessiblePlantIds, apps, completeSession, focusProgress, goals, tasks, user?.name, user?.streak],
+    [activeGarden?.name, accessiblePlantIds, apps, completeSession, focusProgress, goals, tasks, user?.name, user?.streak],
   )
   const notificationContext = useMemo(
     () => ({
@@ -3448,7 +3514,19 @@ export default function FocustApp() {
         {vip && <VipModal onClose={() => setVip(false)} />}
         {fireworks && <Fireworks onDone={stopFireworks} />}
         {celebration && (
-          <CelebrationModal {...celebration} onClose={() => setCelebration(null)} />
+          <CelebrationModal
+            {...celebration}
+            onClose={() => setCelebration(null)}
+            onShare={async () => {
+              try {
+                await sharePost({ text: '', shareLastSession: true })
+                return true
+              } catch (error) {
+                setNotice(error instanceof Error ? error.message : 'Chưa thể chia sẻ.')
+                return false
+              }
+            }}
+          />
         )}
         {notificationsOpen && (
           <NotificationCenter
