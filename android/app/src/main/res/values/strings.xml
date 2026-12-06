@@ -4,4 +4,5 @@
     <string name="title_activity_main">Focust</string>
     <string name="package_name">vn.focust.app</string>
     <string name="custom_url_scheme">vn.focust.app</string>
+    <string name="web_watcher_description">Trong phiên học, Focust đọc địa chỉ trang web đang mở trên trình duyệt để biết trang đó thuộc vùng Đỏ, Vàng hay Xanh. Focust không lưu và không gửi lịch sử duyệt web đi đâu.</string>
 </resources>

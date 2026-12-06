@@ -17,6 +17,7 @@ import {
   getAppMonitoringPermissions,
   openAppNotificationSettings,
   openUsageAccessSettings,
+  openAccessibilitySettings,
   startFocusAppMonitoring,
   stopFocusAppMonitoring,
   consumeRedAppResetRequest,
@@ -93,7 +94,8 @@ import { Achievements, StatsOverview } from './Stats'
 import { Appearance, DangerZone, HoloPlantPanel, Onboarding, Reminders, applyReminders } from './Settings'
 import { builtInQuotes, getPrefs, isDarkMode, setPrefs, themes, usePrefs } from './prefs'
 import { Segmented, Sheet, Stepper, Toggle } from './ui'
-import { getUserData, setUserDataErrorHandler, syncUserData, useUserData } from './userdata'
+import { normalizeDomain } from './domain'
+import { getUserData, setUserDataErrorHandler, syncUserData, updateUserData, useUserData, type FocusSite } from './userdata'
 import { tierUnlockedPlantIds } from './catalog'
 import { localSession, mergeHistory, readHistoryCache, HISTORY_CACHE } from './history'
 function Tree({
@@ -607,6 +609,9 @@ function AppGroups({
             <span className="rounded-full bg-[#f0f4ef] px-2 py-1 text-[#557163]">
               Thông báo: {monitorPermissions.notificationsEnabled ? 'đã bật' : 'chưa bật'}
             </span>
+            <span className="rounded-full bg-[#f0f4ef] px-2 py-1 text-[#557163]">
+              Theo dõi web: {'webAccess' in monitorPermissions && monitorPermissions.webAccess ? 'đã bật' : 'chưa bật'}
+            </span>
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
             {!monitorPermissions.usageAccess && (
@@ -627,6 +632,16 @@ function AppGroups({
                 className="rounded-lg bg-[#edf3e9] px-2.5 py-2 text-[10px] font-bold text-[#315140]"
               >
                 Bật thông báo
+              </button>
+            )}
+            {!('webAccess' in monitorPermissions && monitorPermissions.webAccess) && (
+              <button
+                onClick={() => void openAccessibilitySettings().catch((cause) =>
+                  setMonitorError(cause instanceof Error ? cause.message : 'Không mở được cài đặt Trợ năng.'),
+                )}
+                className="rounded-lg bg-[#edf3e9] px-2.5 py-2 text-[10px] font-bold text-[#315140]"
+              >
+                Bật theo dõi web (Trợ năng)
               </button>
             )}
             <button
@@ -744,7 +759,82 @@ function AppGroups({
           </div>
         ))}
       </div>
+      <SiteGroups />
+      <p className="mt-2 text-[9px] leading-4 text-[#87938c]">
+        Đỏ: cảnh báo ngay, ở lại quá 10 giây là cây héo. Vàng và app, web chưa xếp vùng: được 3 phút rồi cây
+        bắt đầu héo. Xanh: dùng thoải mái.
+      </p>
     </section>
+  )
+}
+
+const siteGroupStyle: Record<FocusSite['group'], { label: string; color: string }> = {
+  red: { label: 'Đỏ', color: '#cf6757' },
+  yellow: { label: 'Vàng', color: '#c89637' },
+  green: { label: 'Xanh', color: '#4d8a69' },
+}
+
+/** Trang web theo vùng màu; Android đọc thanh địa chỉ trình duyệt (quyền Trợ năng) để biết trang đang mở. */
+function SiteGroups() {
+  const { sites } = useUserData()
+  const [input, setInput] = useState('')
+  const [group, setGroup] = useState<FocusSite['group']>('red')
+  const [error, setError] = useState('')
+  const add = () => {
+    const domain = normalizeDomain(input)
+    if (!domain) return setError('Nhập tên miền, ví dụ youtube.com')
+    updateUserData((current) => ({ sites: [...current.sites.filter((site) => site.domain !== domain), { domain, group }] }))
+    setInput('')
+    setError('')
+  }
+  return (
+    <div className="mt-3 rounded-[20px] border border-[#dfe7df] bg-white p-3">
+      <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-[#7c8b82]">Trang web</p>
+      <div className="flex flex-wrap gap-1.5">
+        {sites.map((site) => (
+          <span
+            key={site.domain}
+            className="flex items-center gap-1 rounded-full py-1 pl-2.5 pr-1 text-[11px] font-semibold"
+            style={{ background: `${siteGroupStyle[site.group].color}1f`, color: siteGroupStyle[site.group].color }}
+          >
+            {site.domain}
+            <button
+              aria-label={`Bỏ ${site.domain}`}
+              onClick={() => updateUserData((current) => ({ sites: current.sites.filter((s) => s.domain !== site.domain) }))}
+              className="grid h-5 w-5 place-items-center rounded-full hover:bg-black/5"
+            >
+              <Icon name="x" size={11} />
+            </button>
+          </span>
+        ))}
+        {sites.length === 0 && <span className="text-[10px] text-[#8a968f]">Chưa có trang nào</span>}
+      </div>
+      <div className="mt-2 flex items-center gap-2">
+        <input
+          value={input}
+          onChange={(event) => setInput(event.target.value)}
+          onKeyDown={(event) => event.key === 'Enter' && add()}
+          placeholder="youtube.com"
+          aria-label="Tên miền trang web"
+          className="h-11 min-w-0 flex-1 rounded-2xl bg-[#f0f4ef] px-3 text-sm text-[#173e2f] outline-none"
+        />
+        <button
+          onClick={add}
+          aria-label="Thêm trang web"
+          className="grid h-11 w-11 place-items-center rounded-2xl bg-[#174d38] text-white"
+        >
+          <Icon name="plus" size={16} />
+        </button>
+      </div>
+      <div className="mt-2">
+        <Segmented
+          options={[['red', '🔴 Đỏ'], ['yellow', '🟡 Vàng'], ['green', '🟢 Xanh']] as const}
+          value={group}
+          onChange={setGroup}
+        />
+      </div>
+      {error && <p role="alert" className="mt-1 text-[10px] text-[#b3574a]">{error}</p>}
+    </div>
   )
 }
 

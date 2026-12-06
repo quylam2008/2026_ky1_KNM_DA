@@ -137,7 +137,16 @@ public class InstalledAppsPlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("usageAccess", mode == AppOpsManager.MODE_ALLOWED);
         result.put("notificationsEnabled", notifications.areNotificationsEnabled());
+        result.put("webAccess", FocusWebWatcher.isEnabled(getContext()));
         call.resolve(result);
+    }
+
+    @PluginMethod
+    public void openAccessibilitySettings(PluginCall call) {
+        Intent intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(intent);
+        call.resolve();
     }
 
     @PluginMethod

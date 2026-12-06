@@ -29,7 +29,11 @@ export type UserData = {
   tags: string[]
   decor: GardenDecor[]
   watered: string[]
+  /** Trang web xếp vùng màu, theo dõi trên Android qua quyền Trợ năng. */
+  sites: FocusSite[]
 }
+
+export type FocusSite = { domain: string; group: 'red' | 'yellow' | 'green' }
 
 export const emptyUserData: UserData = {
   subjectColors: {},
@@ -48,6 +52,12 @@ export const emptyUserData: UserData = {
   tags: ['Ôn thi', 'Bài tập', 'Đọc sách', 'Học từ mới'],
   decor: [],
   watered: [],
+  sites: [
+    { domain: 'facebook.com', group: 'red' },
+    { domain: 'tiktok.com', group: 'red' },
+    { domain: 'youtube.com', group: 'yellow' },
+    { domain: 'wikipedia.org', group: 'green' },
+  ],
 }
 
 const CACHE = 'focust-user-data'

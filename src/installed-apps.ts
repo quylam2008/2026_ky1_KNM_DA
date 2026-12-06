@@ -1,6 +1,7 @@
 'use client'
 
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core'
+import { getUserData } from './userdata'
 
 export type DetectedApp = {
   identifier: string
@@ -40,7 +41,9 @@ type NativeDetector = {
   getMonitoringPermissions?: () => Promise<{
     usageAccess: boolean
     notificationsEnabled: boolean
+    webAccess?: boolean
   }>
+  openAccessibilitySettings?: () => Promise<void>
   openUsageAccessSettings?: () => Promise<void>
   openNotificationSettings?: () => Promise<void>
   startFocusAppMonitoring?: (options: {
@@ -176,6 +179,12 @@ export async function openAppNotificationSettings() {
   await detector.openNotificationSettings()
 }
 
+export async function openAccessibilitySettings() {
+  const detector = getNativeDetector()
+  if (!detector?.openAccessibilitySettings) throw new Error('Hãy cập nhật bản Android để theo dõi trang web.')
+  await detector.openAccessibilitySettings()
+}
+
 export async function startFocusAppMonitoring(
   apps: { identifier: string; name: string; group: 'red' | 'yellow' | 'green' }[],
   durationSeconds: number,
@@ -196,8 +205,11 @@ export async function startFocusAppMonitoring(
   if (!detector?.startFocusAppMonitoring) {
     throw new Error('Hãy cập nhật bản Android để bật theo dõi ứng dụng.')
   }
-  // Gửi cả app Xanh: dùng app học tập không bị tính là rời phiên.
-  const trackedApps = apps.map(({ identifier, name, group }) => ({ identifier, name, group }))
+  // Gửi cả app Xanh: dùng app học tập không bị tính là rời phiên. Trang web đi kèm với tiền tố web:.
+  const trackedApps = [
+    ...apps.map(({ identifier, name, group }) => ({ identifier, name, group })),
+    ...getUserData().sites.map(({ domain, group }) => ({ identifier: `web:${domain}`, name: domain, group })),
+  ]
   return detector.startFocusAppMonitoring({ apps: trackedApps, durationSeconds, totalSeconds })
 }
 
