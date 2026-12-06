@@ -655,6 +655,7 @@ function TimerCard({
   const [mode, setMode] = useState<'timer' | 'stopwatch'>('timer')
   const [ambient, setAmbient] = useState<AmbientKind>('off')
   const [throwing, setThrowing] = useState(false)
+  const [pickingPlant, setPickingPlant] = useState(false)
   const stopThrowing = useCallback(() => setThrowing(false), [])
   useAmbientSound(ambient, running)
   const fullSeconds = mode === 'stopwatch' ? STOPWATCH_SECONDS : minutes * 60
@@ -672,7 +673,7 @@ function TimerCard({
     }
   }, [taskId, tasks])
   useEffect(() => {
-    if (!ownedPlantIds.includes(plantId)) setPlantId(ownedPlantIds[0] ?? '')
+    if (plantId && !ownedPlantIds.includes(plantId)) setPlantId(ownedPlantIds[0] ?? '')
   }, [ownedPlantIds, plantId])
   useEffect(() => {
     if (!running) return
@@ -831,6 +832,17 @@ function TimerCard({
   return (
     <section className="mx-5 overflow-hidden rounded-[30px] bg-[#174d38] px-5 pb-5 pt-5 text-white shadow-[0_16px_36px_rgba(21,69,50,.18)]">
       {throwing && <ThrowBurst onDone={stopThrowing} />}
+      {pickingPlant && (
+        <PlantPicker
+          ownedPlantIds={ownedPlantIds}
+          selectedId={plantId}
+          onPick={(id) => {
+            setPlantId(id)
+            setPickingPlant(false)
+          }}
+          onClose={() => setPickingPlant(false)}
+        />
+      )}
       <div className="mb-2 flex items-start justify-between">
         <div>
           <p className="text-[10px] font-bold uppercase tracking-[.19em] text-white/55">
@@ -957,29 +969,24 @@ function TimerCard({
         </div>
       )}
       <div className="grid grid-cols-2 gap-2">
-        <label className="min-w-0 rounded-2xl bg-white/10 px-3 py-2">
-          <span className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-white/50">
-            <Icon name="leaf" size={11} className="text-[#d7b565]" /> Cây
+        <button
+          type="button"
+          disabled={running}
+          onClick={() => setPickingPlant(true)}
+          className="flex min-w-0 items-center gap-2 rounded-2xl bg-white/10 px-2 py-1.5 text-left transition hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-60"
+          aria-label="Chọn cây để nuôi"
+        >
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10">
+            <PlantSvg plantId={plantId} stage={2} size={36} animated={false} />
           </span>
-          <select
-            disabled={running}
-            value={plantId}
-            onChange={(e) => setPlantId(e.target.value)}
-            className="mt-0.5 w-full truncate bg-transparent text-[12px] font-semibold outline-none disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {ownedPlants.length ? (
-              ownedPlants.map((plant) => (
-                <option className="text-[#173e2f]" key={plant.id} value={plant.id}>
-                  {plant.name}
-                </option>
-              ))
-            ) : (
-              <option className="text-[#173e2f]" value="">
-                Chưa có cây
-              </option>
-            )}
-          </select>
-        </label>
+          <span className="min-w-0">
+            <span className="block text-[9px] font-bold uppercase tracking-wider text-white/50">Cây nuôi</span>
+            <span className="block truncate text-[12px] font-semibold">
+              {ownedPlants.find((plant) => plant.id === plantId)?.name ?? 'Sồi (mặc định)'}
+            </span>
+          </span>
+          <Icon name="chevron" size={14} className="ml-auto shrink-0 text-white/50" />
+        </button>
         <div className="flex min-w-0 items-stretch rounded-2xl bg-white/10">
           <label className="min-w-0 flex-1 px-3 py-2">
             <span className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-white/50">
@@ -2770,6 +2777,80 @@ function Fireworks({ onDone }: { onDone: () => void }) {
     }
   }, [onDone])
   return <canvas ref={canvasRef} className="pointer-events-none fixed inset-0 z-[60]" aria-hidden="true" />
+}
+
+// Bảng chọn cây để nuôi trong phiên: cây đã có thì chọn được, cây chưa có thì khóa.
+function PlantPicker({
+  ownedPlantIds,
+  selectedId,
+  onPick,
+  onClose,
+}: {
+  ownedPlantIds: string[]
+  selectedId: string
+  onPick: (plantId: string) => void
+  onClose: () => void
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center bg-[#112d23]/60 p-3 backdrop-blur-[2px] sm:items-center"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-label="Chọn cây để nuôi"
+        onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-[440px] rounded-[28px] bg-[#f8faf6] p-5 text-[#173e2f]"
+      >
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#79907f]">Phiên tập trung</p>
+            <h2 className="font-serif text-xl font-semibold">Chọn cây để nuôi</h2>
+          </div>
+          <button
+            onClick={onClose}
+            className="grid h-9 w-9 place-items-center rounded-full bg-[#edf1ec]"
+            aria-label="Đóng"
+          >
+            <Icon name="x" size={16} />
+          </button>
+        </div>
+        <div className="mt-4 grid grid-cols-3 gap-2">
+          {[{ id: '', name: 'Sồi (mặc định)' }, ...plantCatalog].map((plant) => {
+            const owned = plant.id === '' || ownedPlantIds.includes(plant.id)
+            const selected = plant.id === selectedId
+            return (
+              <button
+                key={plant.id || 'default'}
+                disabled={!owned}
+                onClick={() => onPick(plant.id)}
+                aria-pressed={selected}
+                className={`relative flex flex-col items-center rounded-2xl border-2 p-2 transition ${
+                  selected ? 'border-[#174d38] bg-[#e7f1e8]' : 'border-transparent bg-white hover:bg-[#f0f4ef]'
+                } disabled:cursor-not-allowed`}
+              >
+                <span className={owned ? '' : 'opacity-35 grayscale'}>
+                  <PlantSvg plantId={plant.id} stage={2} size={72} animated={selected} />
+                </span>
+                <span className="mt-1 line-clamp-1 text-[11px] font-bold">{plant.name}</span>
+                {!owned && (
+                  <span className="absolute right-2 top-2 grid h-6 w-6 place-items-center rounded-full bg-white text-[#a3762e] shadow-sm">
+                    <Icon name="lock" size={12} />
+                  </span>
+                )}
+                {selected && (
+                  <span className="absolute left-2 top-2 grid h-6 w-6 place-items-center rounded-full bg-[#174d38] text-white">
+                    <Icon name="check" size={12} />
+                  </span>
+                )}
+              </button>
+            )
+          })}
+        </div>
+        <p className="mt-3 text-center text-[11px] text-[#7d8c83]">Cây có ổ khóa: mua ở Cửa hàng để mở.</p>
+      </div>
+    </div>
+  )
 }
 
 function CelebrationModal({
