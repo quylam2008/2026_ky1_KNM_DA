@@ -139,3 +139,48 @@
 @media (prefers-reduced-motion: reduce) {
   .plant-animated .plant-sway, .plant-animated .plant-grow, .plant-animated .plant-petal { animation: none; }
 }
+
+/* Bảng trượt từ dưới lên (điện thoại) hoặc hộp giữa màn hình (máy tính). */
+.sheet-backdrop { animation: sheet-fade .18s ease-out; }
+.sheet-panel { animation: sheet-up .28s cubic-bezier(.2, .9, .3, 1.05); }
+@media (min-width: 640px) { .sheet-panel { animation-name: sheet-pop; } }
+@keyframes sheet-fade { from { opacity: 0 } }
+@keyframes sheet-up { from { transform: translateY(40px); opacity: 0 } }
+@keyframes sheet-pop { from { transform: scale(.96); opacity: 0 } }
+
+/* Đồng hồ cát: --p là phần thời gian đã trôi (0 → 1). */
+.hourglass-top { transform-origin: 50% 100%; transform: scaleY(calc(1 - var(--p, 0))); transform-box: fill-box; }
+.hourglass-bottom { transform-origin: 50% 100%; transform: scaleY(var(--p, 0)); transform-box: fill-box; }
+
+.watered { filter: saturate(1.35) drop-shadow(0 0 8px rgba(90, 170, 220, .55)); }
+
+.range { appearance: none; height: 6px; border-radius: 999px; background: #dbe4da; outline: none; }
+.range::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; border-radius: 50%; background: var(--accent, #d8bb64); border: 3px solid #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .25); }
+.range::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--accent, #d8bb64); border: 3px solid #fff; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-backdrop, .sheet-panel { animation: none; }
+}
+
+/* Chủ đề màu: màu chính của app đi theo --brand do người dùng chọn.
+   Đặt ngoài @layer để thắng lớp tiện ích của Tailwind. */
+.bg-\[\#174d38\], .bg-\[\#173f31\] { background-color: var(--brand, #174d38); }
+.text-\[\#174d38\] { color: var(--brand, #174d38); }
+.ring-\[\#174d38\] { --tw-ring-color: var(--brand, #174d38); }
+
+/* Chủ đề Đêm tối: đổi các nền sáng và chữ đậm sang tông tối. */
+[data-theme='night'] { color-scheme: dark; }
+[data-theme='night'] .bg-white, [data-theme='night'] .bg-white\/95, [data-theme='night'] .bg-\[\#f8faf6\],
+[data-theme='night'] .bg-\[\#fbfdfa\] { background-color: #1c2430; }
+[data-theme='night'] :is(.bg-\[\#f3f6f2\], .bg-\[\#eef3ed\], .bg-\[\#eaf0e9\], .bg-\[\#f5f7f3\], .bg-\[\#f3f7f2\],
+  .bg-\[\#f0f4ef\], .bg-\[\#edf3e9\], .bg-\[\#eaf2e8\], .bg-\[\#e7f1e8\], .bg-\[\#e2ede2\], .bg-\[\#e6ede5\],
+  .bg-\[\#dcebdd\], .bg-\[\#edf1ed\]) { background-color: #253041; }
+[data-theme='night'] :is(.bg-\[\#fff0ed\], .bg-\[\#fff6e3\], .bg-\[\#fff6e7\], .bg-\[\#fff2dc\], .bg-\[\#fff7e6\],
+  .bg-\[\#fff3ce\]) { background-color: #3a3024; }
+[data-theme='night'] :is(.text-\[\#173e2f\], .text-\[\#315140\], .text-\[\#2b4a3c\], .text-\[\#275a43\]) { color: #e7edf6; }
+[data-theme='night'] :is(.text-\[\#557163\], .text-\[\#5d6f64\], .text-\[\#4c6156\], .text-\[\#4e745f\], .text-\[\#3f7258\]) { color: #b7c3d4; }
+[data-theme='night'] :is(.text-\[\#8b968f\], .text-\[\#7c8b82\], .text-\[\#839087\], .text-\[\#819087\], .text-\[\#8a968f\],
+  .text-\[\#a1ada6\], .text-\[\#748279\], .text-\[\#6f8277\], .text-\[\#7d8c83\], .text-\[\#829087\], .text-\[\#94a099\]) { color: #8794a8; }
+[data-theme='night'] .text-\[\#174d38\] { color: var(--accent); }
+[data-theme='night'] :is(.border-\[\#dfe7df\], .border-\[\#e5ebe4\], .border-\[\#eef1ed\], .border-\[\#e2e9e2\], .border-\[\#e8ece7\],
+  .divide-\[\#eef1ed\] > *) { border-color: #2c3646; }

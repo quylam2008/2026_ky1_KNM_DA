@@ -37,6 +37,13 @@ import {
   purchasePlant,
   recordFocusSession,
   sharePost,
+  getHistory,
+  recordFailedSession,
+  updateSessionMeta,
+  signInWithGoogle,
+  consumeOAuthSession,
+  type HistoryView,
+  type SessionRecord,
   requestPasswordReset,
   signupAppUser,
   syncDetectedApps,
@@ -64,9 +71,9 @@ import DemoAdminPanel from './DemoAdminPanel'
 import { PlantSvg } from './plants'
 import Social, { type ActiveGarden } from './Social'
 
-type Page = 'home' | 'ranking' | 'social' | 'garden' | 'shop' | 'account'
+type Page = 'home' | 'planner' | 'forest' | 'stats' | 'social' | 'account'
 type AuthPage = 'login' | 'signup' | 'forgot'
-type AccountSection = 'profile' | 'goals' | 'devices' | 'notifications' | 'demo'
+type AccountSection = 'profile' | 'goals' | 'devices' | 'notifications' | 'demo' | 'appearance' | 'reminders' | 'holoplant' | 'data'
 type NotificationContextValue = { unreadCount: number; streak: number; onOpen: () => void }
 const NotificationContext = createContext<NotificationContextValue | null>(null)
 const normalizeFocusProgress = (
@@ -77,172 +84,17 @@ const normalizeFocusProgress = (
   weeklyMinutes: progress?.weeklyMinutes ?? 0,
   dailyHistory: progress?.dailyHistory ?? [],
 })
-type IconName =
-  | 'home'
-  | 'leaf'
-  | 'store'
-  | 'user'
-  | 'bell'
-  | 'flame'
-  | 'star'
-  | 'plus'
-  | 'chevron'
-  | 'clock'
-  | 'target'
-  | 'coin'
-  | 'lock'
-  | 'logout'
-  | 'mail'
-  | 'eye'
-  | 'arrow'
-  | 'shield'
-  | 'check'
-  | 'x'
-  | 'trophy'
-  | 'scan'
-  | 'users'
-
-const icons: Record<IconName, ReactNode> = {
-  users: (
-    <>
-      <circle cx="9" cy="8" r="3.2" />
-      <path d="M3 19c.6-3.3 3-5 6-5s5.4 1.7 6 5" />
-      <circle cx="17" cy="9" r="2.5" />
-      <path d="M16.5 14c2.3.1 4 1.5 4.5 4" />
-    </>
-  ),
-  home: (
-    <>
-      <path d="m3 11 9-8 9 8" />
-      <path d="M5 10v10h14V10M9 20v-6h6v6" />
-    </>
-  ),
-  leaf: (
-    <>
-      <path d="M20 4C11 4 5 9 5 16c0 2 1 4 3 5" />
-      <path d="M4 20c4-7 9-10 16-16M13 14c2 0 4 1 5 2" />
-    </>
-  ),
-  store: (
-    <>
-      <path d="M4 9h16l-1-5H5L4 9Z" />
-      <path d="M5 9v11h14V9M9 20v-6h6v6" />
-      <path d="M4 9c0 2 3 3 4 0 0 2 3 3 4 0 0 2 3 3 4 0 0 2 3 3 4 0" />
-    </>
-  ),
-  user: (
-    <>
-      <circle cx="12" cy="8" r="4" />
-      <path d="M4 21c.6-5 3.2-7 8-7s7.4 2 8 7" />
-    </>
-  ),
-  bell: (
-    <>
-      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
-    </>
-  ),
-  flame: (
-    <path d="M13 22c4-1 7-4 7-9 0-3-2-7-5-9 0 3-2 5-3 6 0-3-2-6-4-7 0 4-4 7-4 12 0 4 3 7 7 7-2-1-3-3-2-5 1 1 2 1 3 1-1-3 1-5 2-7 1 3 4 5 3 11Z" />
-  ),
-  star: <path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9L12 3Z" />,
-  plus: <path d="M12 5v14M5 12h14" />,
-  chevron: <path d="m9 18 6-6-6-6" />,
-  clock: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v6l4 2" />
-    </>
-  ),
-  target: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <circle cx="12" cy="12" r="5" />
-      <circle cx="12" cy="12" r="1" />
-    </>
-  ),
-  coin: (
-    <>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M14.5 8.5c-.6-.7-1.5-1-2.5-1-1.4 0-2.5.8-2.5 2 0 3 5 1 5 4 0 1.1-1 2-2.5 2-1.1 0-2.1-.4-2.8-1.2M12 5.5v13" />
-    </>
-  ),
-  lock: (
-    <>
-      <rect x="5" y="10" width="14" height="11" rx="3" />
-      <path d="M8 10V7a4 4 0 0 1 8 0v3" />
-    </>
-  ),
-  logout: (
-    <>
-      <path d="M10 4H5v16h5M14 8l4 4-4 4M8 12h10" />
-    </>
-  ),
-  mail: (
-    <>
-      <rect x="3" y="5" width="18" height="14" rx="3" />
-      <path d="m4 7 8 6 8-6" />
-    </>
-  ),
-  eye: (
-    <>
-      <path d="M2 12s3-6 10-6 10 6 10 6-3 6-10 6S2 12 2 12Z" />
-      <circle cx="12" cy="12" r="2.5" />
-    </>
-  ),
-  arrow: (
-    <>
-      <path d="m15 18-6-6 6-6" />
-    </>
-  ),
-  shield: (
-    <>
-      <path d="M12 3 4 6v6c0 5 3 8 8 10 5-2 8-5 8-10V6l-8-3Z" />
-      <path d="m9 12 2 2 4-4" />
-    </>
-  ),
-  check: <path d="m5 12 4 4L19 6" />,
-  x: <path d="m6 6 12 12M18 6 6 18" />,
-  trophy: (
-    <>
-      <path d="M8 4h8v5a4 4 0 0 1-8 0V4Z" />
-      <path d="M8 6H4v2a4 4 0 0 0 4 4M16 6h4v2a4 4 0 0 1-4 4M12 13v4M8 21h8M9 17h6" />
-    </>
-  ),
-  scan: (
-    <>
-      <path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" />
-      <rect x="8" y="8" width="8" height="8" rx="2" />
-    </>
-  ),
-}
-
-function Icon({
-  name,
-  size = 20,
-  className = '',
-}: {
-  name: IconName
-  size?: number
-  className?: string
-}) {
-  return (
-    <svg
-      className={className}
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {icons[name]}
-    </svg>
-  )
-}
-
+import { Icon, type IconName } from './icons'
+import { plantCatalog } from './catalog'
+import TimerCard, { type SessionResult } from './Timer'
+import ForestView from './Forest'
+import Planner, { TodayGlance, TodoList, rescheduleReminders } from './Planner'
+import { Achievements, StatsOverview } from './Stats'
+import { Appearance, DangerZone, HoloPlantPanel, Onboarding, Reminders, applyReminders } from './Settings'
+import { builtInQuotes, setPrefs, themes, usePrefs } from './prefs'
+import { Segmented, Sheet, Stepper, Toggle } from './ui'
+import { getUserData, setUserDataErrorHandler, syncUserData, useUserData } from './userdata'
+import { tierUnlockedPlantIds } from './catalog'
 function Tree({
   variant = 0,
   size = 80,
@@ -495,6 +347,33 @@ function AuthScreen({
             <Icon name="chevron" size={18} />
           </button>
         </form>
+        {page !== 'forgot' && (
+          <div className="relative z-10 mt-4">
+            <div className="flex items-center gap-3 text-[10px] font-bold tracking-[.16em] text-[#a0aaa4]">
+              <span className="h-px flex-1 bg-[#e2e8e1]" />
+              HOẶC
+              <span className="h-px flex-1 bg-[#e2e8e1]" />
+            </div>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() =>
+                signInWithGoogle().catch((err) =>
+                  setError(err instanceof Error ? err.message : 'Chưa thể đăng nhập bằng Google.'),
+                )
+              }
+              className="mt-4 flex h-13 w-full items-center justify-center gap-3 rounded-2xl border border-[#dfe7df] bg-white py-3.5 text-sm font-bold text-[#315140] transition hover:bg-[#f6f8f5] disabled:opacity-55"
+            >
+              <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+                <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z" />
+                <path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z" />
+                <path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.7l7.9-6.1z" />
+                <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.1-13.5-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z" />
+              </svg>
+              Tiếp tục với Google
+            </button>
+          </div>
+        )}
         <p className="relative z-10 mt-6 text-center text-sm text-[#738078]">
           {page === 'login'
             ? 'Chưa có tài khoản? '
@@ -590,575 +469,6 @@ function Header({ title, subtitle }: { title?: string; subtitle?: string }) {
         </button>
       </div>
     </header>
-  )
-}
-
-type AmbientKind = 'off' | 'rain' | 'wind'
-
-// Âm thanh nền tự tạo bằng Web Audio (không cần file nhạc): mưa = nhiễu trắng lọc cao, gió rừng = nhiễu nâu.
-function useAmbientSound(kind: AmbientKind, playing: boolean) {
-  useEffect(() => {
-    if (!playing || kind === 'off') return
-    const context = new AudioContext()
-    const buffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate)
-    const data = buffer.getChannelData(0)
-    let last = 0
-    for (let i = 0; i < data.length; i++) {
-      const white = Math.random() * 2 - 1
-      last = (last + 0.02 * white) / 1.02
-      data[i] = kind === 'rain' ? white : last * 3.5
-    }
-    const source = context.createBufferSource()
-    source.buffer = buffer
-    source.loop = true
-    const filter = context.createBiquadFilter()
-    filter.type = kind === 'rain' ? 'bandpass' : 'lowpass'
-    filter.frequency.value = kind === 'rain' ? 2500 : 600
-    const gain = context.createGain()
-    gain.gain.value = kind === 'rain' ? 0.12 : 0.5
-    source.connect(filter).connect(gain).connect(context.destination)
-    source.start()
-    return () => void context.close()
-  }, [kind, playing])
-}
-
-const ringBackground = (fraction: number) =>
-  `conic-gradient(#d8b666 0deg ${fraction * 360}deg, rgba(255,255,255,.12) ${fraction * 360}deg 360deg)`
-
-const STOPWATCH_SECONDS = 4 * 60 * 60
-
-function TimerCard({
-  apps,
-  tasks,
-  ownedPlantIds,
-  onSessionComplete,
-  onTaskCreated,
-  onTaskUpdated,
-  resetTrigger,
-}: {
-  apps: FocusApp[]
-  tasks: StudyTask[]
-  ownedPlantIds: string[]
-  resetTrigger: number
-  onSessionComplete: (minutes: number, taskId: string, plantId: string | null) => void
-  onTaskCreated: (task: StudyTask) => void
-  onTaskUpdated: (task: StudyTask) => void
-}) {
-  const [minutes, setMinutes] = useState(tasks[0]?.durationMinutes ?? 45)
-  const [running, setRunning] = useState(false)
-  const [remaining, setRemaining] = useState(minutes * 60)
-  const [taskId, setTaskId] = useState(tasks[0]?.id ?? '')
-  const [showAdd, setShowAdd] = useState(false)
-  const [showCustom, setShowCustom] = useState(false)
-  const [customHours, setCustomHours] = useState(0)
-  const [customMinutes, setCustomMinutes] = useState(45)
-  const [plantId, setPlantId] = useState(ownedPlantIds[0] ?? '')
-  const [newTaskName, setNewTaskName] = useState('')
-  const [newTaskDuration, setNewTaskDuration] = useState('45')
-  const [editingTaskId, setEditingTaskId] = useState('')
-  const [saveError, setSaveError] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [monitorMessage, setMonitorMessage] = useState('')
-  // Tính giờ theo mốc kết thúc: WebView bị hãm setInterval khi ở nền nên đếm lùi từng giây sẽ chậm.
-  const endsAtRef = useRef(0)
-  const [wilted, setWilted] = useState(false)
-  // Bấm giờ: đếm lên, tối đa STOPWATCH_SECONDS; cây lớn theo thời lượng môn học đã chọn.
-  const [mode, setMode] = useState<'timer' | 'stopwatch'>('timer')
-  const [ambient, setAmbient] = useState<AmbientKind>('off')
-  const [throwing, setThrowing] = useState(false)
-  const [pickingPlant, setPickingPlant] = useState(false)
-  const stopThrowing = useCallback(() => setThrowing(false), [])
-  useAmbientSound(ambient, running)
-  const fullSeconds = mode === 'stopwatch' ? STOPWATCH_SECONDS : minutes * 60
-  const pickDuration = (nextMinutes: number) => {
-    setMinutes(nextMinutes)
-    setRemaining(mode === 'stopwatch' ? STOPWATCH_SECONDS : nextMinutes * 60)
-  }
-  const ownedPlants = plantCatalog.filter((plant) => ownedPlantIds.includes(plant.id))
-  useEffect(() => {
-    if (taskId && tasks.some((task) => task.id === taskId)) return
-    const firstTask = tasks[0]
-    setTaskId(firstTask?.id ?? '')
-    if (firstTask) {
-      pickDuration(firstTask.durationMinutes)
-    }
-  }, [taskId, tasks])
-  useEffect(() => {
-    if (plantId && !ownedPlantIds.includes(plantId)) setPlantId(ownedPlantIds[0] ?? '')
-  }, [ownedPlantIds, plantId])
-  useEffect(() => {
-    if (!running) return
-    let checking = false
-    const id = window.setInterval(() => {
-      if (checking) return
-      checking = true
-      void consumeRedAppResetRequest()
-        .then((appName) => {
-          if (appName) {
-            setRunning(false)
-            setRemaining(fullSeconds)
-            setWilted(true)
-            setMonitorMessage(`Bạn rời phiên quá lâu (${appName}), cây đã héo.`)
-            void stopFocusAppMonitoring().catch((error) =>
-              setMonitorMessage(
-                error instanceof Error ? error.message : 'Không thể dừng theo dõi app.',
-              ),
-            )
-            return
-          }
-          setRemaining(Math.max(0, Math.ceil((endsAtRef.current - Date.now()) / 1000)))
-        })
-        .catch((error) => {
-          setMonitorMessage(
-            error instanceof Error ? error.message : 'Không thể kiểm tra ứng dụng vùng Đỏ.',
-          )
-          setRemaining(Math.max(0, Math.ceil((endsAtRef.current - Date.now()) / 1000)))
-        })
-        .finally(() => {
-          checking = false
-        })
-    }, 1000)
-    return () => window.clearInterval(id)
-  }, [minutes, running])
-  useEffect(() => {
-    if (resetTrigger === 0) return
-    setRunning(false)
-    setRemaining(fullSeconds)
-    setMonitorMessage('')
-    void stopFocusAppMonitoring(HOLO_IDLE).catch((error) =>
-      setMonitorMessage(error instanceof Error ? error.message : 'Không thể dừng theo dõi app.'),
-    )
-  }, [minutes, resetTrigger])
-  useEffect(() => {
-    if (running && remaining === 0) {
-      setRunning(false)
-      void stopFocusAppMonitoring(HOLO_DONE).catch((error) =>
-        setMonitorMessage(error instanceof Error ? error.message : 'Không thể dừng theo dõi app.'),
-      )
-      onSessionComplete(fullSeconds / 60, taskId, plantId || null)
-    }
-  }, [fullSeconds, onSessionComplete, plantId, remaining, running, taskId])
-  const elapsed = fullSeconds - remaining
-  const finishStopwatch = async () => {
-    setRunning(false)
-    setRemaining(0)
-    try {
-      await stopFocusAppMonitoring(HOLO_DONE)
-    } catch (error) {
-      setMonitorMessage(error instanceof Error ? error.message : 'Không thể dừng theo dõi app.')
-    }
-    onSessionComplete(Math.floor(elapsed / 60), taskId, plantId || null)
-  }
-  const toggleTimer = async () => {
-    setShowAdd(false)
-    if (running) {
-      setRunning(false)
-      setMonitorMessage('')
-      try {
-        await stopFocusAppMonitoring(HOLO_PAUSED)
-      } catch (error) {
-        setMonitorMessage(error instanceof Error ? error.message : 'Không thể dừng theo dõi app.')
-      }
-      return
-    }
-
-    const durationSeconds = remaining === 0 ? fullSeconds : remaining
-    if (remaining === 0) setRemaining(durationSeconds)
-    setWilted(false)
-    endsAtRef.current = Date.now() + durationSeconds * 1000
-    setMonitorMessage('')
-    setRunning(true)
-    try {
-      const result = await startFocusAppMonitoring(apps, durationSeconds, fullSeconds)
-      setMonitorMessage(result.message ?? '')
-    } catch (error) {
-      setMonitorMessage(error instanceof Error ? error.message : 'Không thể bật theo dõi app.')
-    }
-  }
-  const shown = mode === 'stopwatch' && remaining > 0 ? elapsed : remaining
-  const display =
-    shown >= 3600
-      ? `${String(Math.floor(shown / 3600)).padStart(2, '0')}:${String(Math.floor((shown % 3600) / 60)).padStart(2, '0')}:${String(shown % 60).padStart(2, '0')}`
-      : `${String(Math.floor(shown / 60)).padStart(2, '0')}:${String(shown % 60).padStart(2, '0')}`
-  const timerProgress =
-    remaining === 0 ? 1 : Math.max(0, Math.min(1, elapsed / (minutes * 60)))
-  const ringRef = useRef<HTMLDivElement>(null)
-  // Vòng tiến độ vẽ lại mỗi khung hình theo giờ thực nên chạy mượt, không nhảy từng giây.
-  useEffect(() => {
-    if (!running) return
-    let raf = 0
-    const draw = () => {
-      const left = Math.max(0, (endsAtRef.current - Date.now()) / 1000)
-      const fraction = Math.max(0, Math.min(1, (fullSeconds - left) / (minutes * 60)))
-      if (ringRef.current) ringRef.current.style.background = ringBackground(fraction)
-      raf = requestAnimationFrame(draw)
-    }
-    raf = requestAnimationFrame(draw)
-    return () => cancelAnimationFrame(raf)
-  }, [fullSeconds, minutes, running])
-  const plantStage: 0 | 1 | 2 = timerProgress >= 1 ? 2 : timerProgress >= 0.5 ? 1 : 0
-  const inSession = running || (remaining > 0 && remaining < fullSeconds)
-  const giveUp = async () => {
-    if (!window.confirm('Bỏ cuộc phiên này? Cây sẽ héo và bạn không nhận được Xu.')) return
-    setRunning(false)
-    setRemaining(fullSeconds)
-    setWilted(true)
-    setThrowing(true)
-    setMonitorMessage('Bạn đã bỏ cuộc, cây đã héo. Bắt đầu lại khi sẵn sàng nhé.')
-    try {
-      await stopFocusAppMonitoring(HOLO_IDLE)
-    } catch (error) {
-      setMonitorMessage(error instanceof Error ? error.message : 'Không thể dừng theo dõi app.')
-    }
-  }
-  const applyCustomTime = () => {
-    const total = Math.max(1, Math.min(1439, customHours * 60 + customMinutes))
-    pickDuration(total)
-    setShowCustom(false)
-  }
-  const saveTask = async () => {
-    setSaving(true)
-    setSaveError('')
-    const taskInput = {
-      name: newTaskName,
-      durationMinutes: Number(newTaskDuration),
-    }
-    const result = editingTaskId
-      ? await updateStudyTask({ id: editingTaskId, ...taskInput })
-      : await createStudyTask(taskInput)
-    setSaving(false)
-    if (!result.success) {
-      setSaveError(result.error)
-      return
-    }
-    if (editingTaskId) onTaskUpdated(result.data)
-    else onTaskCreated(result.data)
-    setTaskId(result.data.id)
-    pickDuration(result.data.durationMinutes)
-    setEditingTaskId('')
-    setNewTaskName('')
-    setNewTaskDuration('45')
-    setShowAdd(false)
-  }
-  return (
-    <section className="mx-5 overflow-hidden rounded-[30px] bg-[#174d38] px-5 pb-5 pt-5 text-white shadow-[0_16px_36px_rgba(21,69,50,.18)]">
-      {throwing && <ThrowBurst onDone={stopThrowing} />}
-      {pickingPlant && (
-        <PlantPicker
-          ownedPlantIds={ownedPlantIds}
-          selectedId={plantId}
-          onPick={(id) => {
-            setPlantId(id)
-            setPickingPlant(false)
-          }}
-          onClose={() => setPickingPlant(false)}
-        />
-      )}
-      <div className="mb-2 flex items-start justify-between">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-[.19em] text-white/55">
-            Phiên tập trung
-          </p>
-          <h2 className="mt-1 font-serif text-[22px] font-medium">
-            {wilted
-              ? 'Cây đã héo...'
-              : running
-                ? 'Đang lớn lên...'
-                : inSession
-                  ? 'Đang tạm dừng'
-                  : remaining === 0
-                    ? 'Cây đã trưởng thành!'
-                    : 'Sẵn sàng gieo hạt?'}
-          </h2>
-        </div>
-        <div className="rounded-xl bg-white/10 p-2">
-          <Icon name="leaf" size={20} />
-        </div>
-      </div>
-      <div className="flex items-center justify-center py-2">
-        <div
-          ref={ringRef}
-          className="timer-ring relative grid h-[208px] w-[208px] place-items-center rounded-full"
-          style={{ background: ringBackground(timerProgress) }}
-        >
-          <div className="absolute inset-[11px] rounded-full bg-[#174d38]" />
-          <div className="relative z-10 flex flex-col items-center text-center">
-            <PlantSvg plantId={plantId} stage={plantStage} wilted={wilted} size={104} />
-            <div
-              className={`${shown >= 3600 ? 'text-[26px]' : 'text-[32px]'} font-semibold leading-none tabular-nums tracking-[-.04em]`}
-            >
-              {display}
-            </div>
-            <p className="mt-1 text-[9px] uppercase tracking-[.16em] text-white/50">
-              {shown >= 3600 ? 'giờ : phút : giây' : 'phút : giây'}
-            </p>
-          </div>
-        </div>
-      </div>
-      {!inSession && (
-        <div className="mb-2 grid grid-cols-2 rounded-xl bg-white/8 p-1 text-[11px] font-semibold">
-          {(
-            [
-              ['timer', 'Đếm ngược'],
-              ['stopwatch', 'Bấm giờ'],
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              onClick={() => {
-                setMode(key)
-                setRemaining(key === 'stopwatch' ? STOPWATCH_SECONDS : minutes * 60)
-                setShowCustom(false)
-              }}
-              className={`rounded-lg py-1.5 transition ${mode === key ? 'bg-white text-[#174d38]' : 'text-white/70'}`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
-      {!inSession && mode === 'timer' && (
-        <div className="mb-4">
-          <div className="grid grid-cols-4 gap-2">
-            {[25, 45, 60].map((v) => (
-              <button
-                key={v}
-                onClick={() => {
-                  pickDuration(v)
-                  setShowCustom(false)
-                }}
-                className={`rounded-xl py-2 text-[11px] font-semibold transition ${minutes === v && !showCustom ? 'bg-white text-[#174d38]' : 'bg-white/8 text-white/70'}`}
-              >
-                {v === 60 ? '1 giờ' : `${v} phút`}
-              </button>
-            ))}
-            <button
-              onClick={() => setShowCustom(!showCustom)}
-              className={`rounded-xl py-2 text-[11px] font-semibold transition ${showCustom ? 'bg-white text-[#174d38]' : 'bg-white/8 text-white/70'}`}
-            >
-              Tùy chỉnh
-            </button>
-          </div>
-          {showCustom && (
-            <div className="mt-2 flex items-end gap-2 rounded-2xl bg-white/10 p-3">
-              <label className="min-w-0 flex-1 text-[9px] font-semibold uppercase tracking-wider text-white/55">
-                Giờ
-                <input
-                  value={customHours}
-                  onChange={(e) =>
-                    setCustomHours(Math.max(0, Math.min(23, Number(e.target.value))))
-                  }
-                  type="number"
-                  min="0"
-                  max="23"
-                  className="mt-1.5 h-10 w-full rounded-xl bg-white/10 px-3 text-center text-sm font-bold text-white outline-none focus:bg-white/15"
-                />
-              </label>
-              <span className="pb-3 text-white/40">:</span>
-              <label className="min-w-0 flex-1 text-[9px] font-semibold uppercase tracking-wider text-white/55">
-                Phút
-                <input
-                  value={customMinutes}
-                  onChange={(e) =>
-                    setCustomMinutes(Math.max(0, Math.min(59, Number(e.target.value))))
-                  }
-                  type="number"
-                  min="0"
-                  max="59"
-                  className="mt-1.5 h-10 w-full rounded-xl bg-white/10 px-3 text-center text-sm font-bold text-white outline-none focus:bg-white/15"
-                />
-              </label>
-              <button
-                onClick={applyCustomTime}
-                className="grid h-10 w-11 place-items-center rounded-xl bg-[#d7b565] text-[#173e2f]"
-                aria-label="Áp dụng thời gian"
-              >
-                <Icon name="check" size={18} />
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-      <div className="grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          disabled={running}
-          onClick={() => setPickingPlant(true)}
-          className="flex min-w-0 items-center gap-2 rounded-2xl bg-white/10 px-2 py-1.5 text-left transition hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-60"
-          aria-label="Chọn cây để nuôi"
-        >
-          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10">
-            <PlantSvg plantId={plantId} stage={2} size={36} animated={false} />
-          </span>
-          <span className="min-w-0">
-            <span className="block text-[9px] font-bold uppercase tracking-wider text-white/50">Cây nuôi</span>
-            <span className="block truncate text-[12px] font-semibold">
-              {ownedPlants.find((plant) => plant.id === plantId)?.name ?? 'Sồi (mặc định)'}
-            </span>
-          </span>
-          <Icon name="chevron" size={14} className="ml-auto shrink-0 text-white/50" />
-        </button>
-        <div className="flex min-w-0 items-stretch rounded-2xl bg-white/10">
-          <label className="min-w-0 flex-1 px-3 py-2">
-            <span className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider text-white/50">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#d7b565]" /> Môn học
-            </span>
-            <select
-              disabled={running || tasks.length === 0}
-              value={taskId}
-              onChange={(e) => {
-                const selectedTask = tasks.find((item) => item.id === e.target.value)
-                setTaskId(e.target.value)
-                if (selectedTask) {
-                  pickDuration(selectedTask.durationMinutes)
-                  setShowCustom(false)
-                }
-              }}
-              className="mt-0.5 w-full truncate bg-transparent text-[12px] font-semibold outline-none disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {tasks.length === 0 && (
-                <option className="text-[#173e2f]" value="">
-                  Thêm môn học
-                </option>
-              )}
-              {tasks.map((t) => (
-                <option className="text-[#173e2f]" key={t.id} value={t.id}>
-                  {t.name} · {t.durationMinutes}p
-                </option>
-              ))}
-            </select>
-          </label>
-          <button
-            disabled={running}
-            onClick={() => {
-              if (!showAdd) {
-                setEditingTaskId('')
-                setNewTaskName('')
-                setNewTaskDuration('45')
-                setSaveError('')
-              }
-              setShowAdd(!showAdd)
-            }}
-            className="grid w-10 shrink-0 place-items-center border-l border-white/10 disabled:cursor-not-allowed disabled:opacity-40"
-            aria-label="Thêm môn học"
-          >
-            <Icon name={showAdd ? 'x' : 'plus'} size={16} />
-          </button>
-        </div>
-      </div>
-      <button
-        disabled={!running && !taskId}
-        onClick={() => void toggleTimer()}
-        className={`mt-3 flex h-12 w-full items-center justify-center gap-2 rounded-2xl text-sm font-bold shadow-[0_10px_24px_rgba(0,0,0,.18)] transition active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-50 ${
-          running ? 'bg-white/15 text-white' : 'bg-[#d7b565] text-[#173e2f]'
-        }`}
-      >
-        {running ? 'Tạm dừng' : remaining === 0 ? 'Phiên mới' : inSession ? 'Tiếp tục' : 'Bắt đầu'}
-      </button>
-      <div className="mt-2 flex items-center justify-center gap-1 text-[10px] font-semibold">
-        <span className="mr-1 text-white/50">Âm thanh:</span>
-        {(
-          [
-            ['off', 'Tắt'],
-            ['rain', 'Mưa'],
-            ['wind', 'Gió rừng'],
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            onClick={() => setAmbient(key)}
-            aria-pressed={ambient === key}
-            className={`rounded-full px-2.5 py-1 ${ambient === key ? 'bg-white text-[#174d38]' : 'bg-white/8 text-white/70'}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {inSession && mode === 'stopwatch' && elapsed >= 60 && (
-        <button
-          onClick={() => void finishStopwatch()}
-          className="mt-2 w-full rounded-xl bg-white/10 py-2 text-[11px] font-bold text-white"
-        >
-          Hoàn thành ({Math.floor(elapsed / 60)} phút)
-        </button>
-      )}
-      {inSession && (
-        <button
-          onClick={() => void giveUp()}
-          className="mt-2 w-full rounded-xl py-2 text-[11px] font-semibold text-white/60 hover:text-white"
-        >
-          Bỏ cuộc
-        </button>
-      )}
-      {monitorMessage && (
-        <p role="status" className="mt-2 rounded-xl bg-white/10 px-3 py-2 text-[10px] leading-4 text-white/80">
-          {monitorMessage}
-        </p>
-      )}
-      {showAdd && !running && (
-        <div className="mt-3 rounded-2xl bg-white/10 p-2">
-          <p className="mb-2 px-1 text-[10px] font-bold text-white/75">
-            {editingTaskId ? 'Chỉnh sửa task đã lưu' : 'Thêm task mới'}
-          </p>
-          <div className="grid grid-cols-[1fr_82px_44px] gap-2">
-            <input
-              value={newTaskName}
-              onChange={(e) => setNewTaskName(e.target.value)}
-              maxLength={50}
-              className="min-w-0 rounded-xl bg-white/10 px-3 text-xs outline-none placeholder:text-white/45"
-              placeholder="Tên môn học"
-            />
-            <label className="relative">
-              <input
-                value={newTaskDuration}
-                onChange={(e) => setNewTaskDuration(e.target.value)}
-                type="number"
-                min="1"
-                max="1440"
-                className="h-10 w-full rounded-xl bg-white/10 px-2 pr-7 text-xs outline-none"
-              />
-              <span className="absolute right-2 top-3 text-[8px] text-white/45">ph</span>
-            </label>
-            <button
-              disabled={saving}
-              onClick={saveTask}
-              className="grid h-10 place-items-center rounded-xl bg-[#d7b565] text-[#173e2f] disabled:opacity-50"
-              aria-label={editingTaskId ? 'Lưu chỉnh sửa task' : 'Lưu task mới'}
-            >
-              <Icon name="check" size={17} />
-            </button>
-          </div>
-          {saveError && <p className="px-1 pt-2 text-[10px] text-[#ffd0c7]">{saveError}</p>}
-          {tasks.length > 0 && (
-            <div className="mt-3 max-h-36 space-y-1 overflow-y-auto border-t border-white/10 pt-2">
-              {tasks.map((savedTask) => (
-                <div
-                  key={savedTask.id}
-                  className="flex items-center gap-2 rounded-xl bg-white/5 px-3 py-2"
-                >
-                  <span className="min-w-0 flex-1 truncate text-[10px]">
-                    {savedTask.name} · {savedTask.durationMinutes} phút
-                  </span>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => {
-                      setEditingTaskId(savedTask.id)
-                      setNewTaskName(savedTask.name)
-                      setNewTaskDuration(String(savedTask.durationMinutes))
-                      setSaveError('')
-                    }}
-                    className="rounded-lg bg-white/10 px-2 py-1 text-[9px] font-bold disabled:opacity-50"
-                  >
-                    Sửa
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-    </section>
   )
 }
 
@@ -1331,35 +641,34 @@ function AppGroups({
           <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-[#7c8b82]">
             Chuyển ứng dụng
           </p>
-          <div className="flex overflow-hidden rounded-xl bg-[#f0f4ef]">
-            <select
-              value={selectedId}
-              onChange={(e) => {
-                const id = e.target.value
-                setSelectedId(id)
-                setGroup(apps.find((app) => String(app.id) === id)?.group ?? 'green')
-              }}
-              className="min-w-0 flex-1 bg-transparent px-3 py-3 text-xs font-semibold outline-none"
-            >
-              {apps.map((app) => (
-                <option key={app.id} value={String(app.id)}>
-                  {app.name}
-                </option>
-              ))}
-            </select>
-            <select
-              value={group}
-              onChange={(e) => setGroup(e.target.value as FocusApp['group'])}
-              className="border-l border-[#dce4dc] bg-transparent px-2 py-3 text-[10px] font-bold outline-none"
-            >
-              <option value="red">Đỏ</option>
-              <option value="yellow">Vàng</option>
-              <option value="green">Xanh</option>
-            </select>
+          <div className="-mx-1 flex max-h-32 flex-wrap gap-1.5 overflow-y-auto px-1 pb-1">
+            {apps.map((app) => (
+              <button
+                key={app.id}
+                type="button"
+                onClick={() => {
+                  setSelectedId(String(app.id))
+                  setGroup(app.group)
+                }}
+                className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${String(app.id) === selectedId ? 'bg-[#174d38] text-white' : 'bg-[#f0f4ef] text-[#315140]'}`}
+              >
+                {app.name}
+              </button>
+            ))}
+          </div>
+          <div className="mt-2 flex items-center gap-2">
+            <div className="flex-1">
+              <Segmented
+                options={[['red', '🔴 Đỏ'], ['yellow', '🟡 Vàng'], ['green', '🟢 Xanh']] as const}
+                value={group}
+                onChange={setGroup}
+              />
+            </div>
             <button
               disabled={saving || !selectedId}
               onClick={moveApp}
-              className="grid w-11 place-items-center bg-[#174d38] text-white disabled:opacity-50"
+              aria-label="Lưu vùng màu"
+              className="grid h-11 w-11 place-items-center rounded-2xl bg-[#174d38] text-white disabled:opacity-50"
             >
               <Icon name="check" size={16} />
             </button>
@@ -1566,12 +875,14 @@ function Home({
   focusProgress,
   name,
   streak,
-  ownedPlantIds,
+  availablePlantIds,
   onAppChanged,
   onAppsDetected,
   onSessionComplete,
+  onSessionFailed,
   onTaskCreated,
   onTaskUpdated,
+  onOpenPlanner,
   tasks,
   onWarn,
   gardenName,
@@ -1582,19 +893,24 @@ function Home({
   focusProgress: FocusProgressView
   name: string
   streak: number
-  ownedPlantIds: string[]
+  availablePlantIds: string[]
   onAppChanged: (app: FocusApp) => void
   onAppsDetected: (apps: FocusApp[]) => void
-  onSessionComplete: (minutes: number, taskId: string, plantId: string | null) => void
+  onSessionComplete: (result: SessionResult) => void
+  onSessionFailed: (result: SessionResult & { reason: string }) => void
   onTaskCreated: (task: StudyTask) => void
   onTaskUpdated: (task: StudyTask) => void
+  onOpenPlanner: () => void
   tasks: StudyTask[]
   onWarn: (type: 'yellow' | 'red', name: string) => void
 }) {
+  const prefs = usePrefs()
   const [resetTrigger, setResetTrigger] = useState(0)
   const hour = new Date().getHours()
   const greeting =
     hour < 12 ? 'Chào buổi sáng,' : hour < 18 ? 'Chào buổi chiều,' : 'Chào buổi tối,'
+  const quotes = prefs.quotes.length ? prefs.quotes : builtInQuotes
+  const [quote] = useState(() => quotes[Math.floor(Math.random() * quotes.length)])
   return (
     <>
       <Header />
@@ -1603,37 +919,44 @@ function Home({
         <h1 className="font-serif text-[29px] font-semibold tracking-[-.04em] text-[#173e2f]">
           {name}
         </h1>
+        <p className="mt-1 text-[13px] italic text-[#6f8277]">“{quote}”</p>
         {gardenName && (
-          <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-[#e2ede2] px-3 py-1 text-[11px] font-semibold text-[#174d38]">
+          <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#e2ede2] px-3 py-1 text-[11px] font-semibold text-[#174d38]">
             🌳 Đang trồng cho vườn chung “{gardenName}”
           </p>
         )}
       </div>
       <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-1">
-      <div className="lg:sticky lg:top-6">
-      <TimerCard
-        apps={apps}
-        tasks={tasks}
-        ownedPlantIds={ownedPlantIds}
-        resetTrigger={resetTrigger}
-        onSessionComplete={onSessionComplete}
-        onTaskCreated={onTaskCreated}
-        onTaskUpdated={onTaskUpdated}
-      />
-      </div>
-      <div className="lg:-mt-7">
-      <AppGroups
-        apps={apps}
-        onChange={onAppChanged}
-        onDetected={onAppsDetected}
-        onWarn={(type, appName) => {
-          if (type === 'red') setResetTrigger((current) => current + 1)
-          onWarn(type, appName)
-        }}
-      />
-      <Goals goals={goals} progress={focusProgress} tasks={tasks} />
-      <Progress progress={focusProgress} dailyGoalMinutes={goals.dailyMinutes} streak={streak} />
-      </div>
+        <div className="lg:sticky lg:top-6">
+          <TimerCard
+            apps={apps}
+            tasks={tasks}
+            availablePlantIds={availablePlantIds}
+            quotes={quotes}
+            resetTrigger={resetTrigger}
+            onSessionComplete={onSessionComplete}
+            onSessionFailed={onSessionFailed}
+            onTaskCreated={onTaskCreated}
+            onTaskUpdated={onTaskUpdated}
+          />
+          <TodayGlance tasks={tasks} onOpen={onOpenPlanner} />
+        </div>
+        <div className="lg:-mt-7">
+          <div className="mx-5 mt-7">
+            <TodoList tasks={tasks} compact />
+          </div>
+          <AppGroups
+            apps={apps}
+            onChange={onAppChanged}
+            onDetected={onAppsDetected}
+            onWarn={(type, appName) => {
+              if (type === 'red') setResetTrigger((current) => current + 1)
+              onWarn(type, appName)
+            }}
+          />
+          <Goals goals={goals} progress={focusProgress} tasks={tasks} />
+          <Progress progress={focusProgress} dailyGoalMinutes={goals.dailyMinutes} streak={streak} />
+        </div>
       </div>
     </>
   )
@@ -1648,7 +971,6 @@ function Ranking({ ranking }: { ranking: RankingView }) {
   ]
   return (
     <>
-      <Header title="Bảng xếp hạng" subtitle="TOP 100 NGƯỜI GIEO RỪNG" />
       <section className="px-5 pb-10">
         {current && (
           <div className="overflow-hidden rounded-[28px] bg-[#174d38] p-5 text-white shadow-[0_16px_34px_rgba(23,77,56,.2)]">
@@ -1777,15 +1099,6 @@ function Ranking({ ranking }: { ranking: RankingView }) {
   )
 }
 
-const plantCatalog = [
-  { id: 'morning_sprout', name: 'Mầm ban mai', price: 250, variant: 1, vip: false, rare: false },
-  { id: 'green_pine', name: 'Tùng xanh', price: 480, variant: 0, vip: false, rare: false },
-  { id: 'silver_leaf', name: 'Lá bạc', price: 700, variant: 2, vip: false, rare: false },
-  { id: 'night_sakura', name: 'Sakura đêm', price: 0, variant: 3, vip: true, rare: true },
-  { id: 'golden_ancient', name: 'Cổ thụ vàng', price: 0, variant: 1, vip: true, rare: true },
-  { id: 'aurora_forest', name: 'Rừng cực quang', price: 0, variant: 2, vip: true, rare: true },
-] as const
-
 function PlantArtwork({
   plant,
   imageUrl,
@@ -1844,7 +1157,6 @@ function Garden({
         : ownedPlants
   return (
     <>
-      <Header title="Khu vườn" subtitle="BỘ SƯU TẬP CỦA BẠN" />
       <section className="px-5 pb-8">
         <div className="relative mt-1 overflow-hidden rounded-[28px] bg-[#174d38] p-5 text-white">
           <div className="relative z-10">
@@ -1982,7 +1294,6 @@ function Shop({
   }
   return (
     <>
-      <Header title="Cửa hàng" subtitle="ƯƠM MẦM MỚI" />
       <section className="px-5 pb-8">
         <div className="flex items-center justify-between rounded-[24px] bg-[#eaf1e8] p-4">
           <div>
@@ -2101,7 +1412,11 @@ function Account({
   onGoalsUpdated,
   onDemoAccountUpdated,
   onNotificationSettingsUpdated,
+  onOnboarding,
+  onDeleted,
 }: {
+  onOnboarding: () => void
+  onDeleted: () => void
   onLogout: () => void
   onVip: () => void
   user: AppUserView
@@ -2124,6 +1439,31 @@ function Account({
     .map((part) => part[0])
     .join('')
     .toUpperCase()
+  const settingsPages: Partial<Record<AccountSection, [string, ReactNode]>> = {
+    appearance: ['Giao diện', <Appearance />],
+    reminders: ['Nhắc học', <Reminders />],
+    holoplant: ['HoloPlant', <HoloPlantPanel />],
+    data: ['Dữ liệu & tài khoản', <DangerZone username={user.username} onDeleted={onDeleted} onOnboarding={onOnboarding} />],
+  }
+  const settingsPage = activeSection ? settingsPages[activeSection] : undefined
+  if (settingsPage) {
+    return (
+      <>
+        <Header title={settingsPage[0]} subtitle="TÀI KHOẢN" />
+        <section className="px-5 pb-10">
+          <button
+            type="button"
+            onClick={() => setActiveSection(null)}
+            className="mb-4 flex items-center gap-2 text-xs font-bold text-[#557163]"
+          >
+            <Icon name="arrow" size={16} />
+            Quay lại tài khoản
+          </button>
+          {settingsPage[1]}
+        </section>
+      </>
+    )
+  }
   if (activeSection) {
     return (
       <AccountDetail
@@ -2203,6 +1543,10 @@ function Account({
             ['goals', 'Mục tiêu học tập', 'target'],
             ['devices', 'Thiết bị IoT', 'shield'],
             ['notifications', 'Cài đặt thông báo', 'bell'],
+            ['appearance', 'Giao diện & âm thanh', 'leaf'],
+            ['reminders', 'Nhắc học', 'clock'],
+            ['holoplant', 'Chậu HoloPlant', 'scan'],
+            ['data', 'Dữ liệu & tài khoản', 'lock'],
           ].map(([section, title, icon]) => (
               <button
                 key={section}
@@ -2330,13 +1674,13 @@ function AccountDetail({
       removeListener?.()
     }
   }, [applyUsbScan, refreshUsbDevices, section])
-  const title = {
+  const title = ({
     profile: 'Hồ sơ cá nhân',
     goals: 'Mục tiêu học tập',
     devices: 'Thiết bị IoT',
     notifications: 'Cài đặt thông báo',
     demo: 'Dữ liệu demo',
-  }[section]
+  } as Record<string, string>)[section]
 
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -2503,31 +1847,24 @@ function AccountDetail({
             )}
             {section === 'goals' && (
               <>
-                <label className="block text-xs font-semibold text-[#557163]">
-                  Mục tiêu mỗi ngày (phút)
-                  <input
-                    className="mt-2 h-12 w-full rounded-xl border border-[#dfe7df] px-3 text-sm text-[#173e2f] outline-none focus:border-[#4f8068] focus:ring-4 focus:ring-[#e5efe5]"
-                    type="number"
-                    min={15}
-                    max={1440}
-                    step={15}
-                    value={dailyMinutes}
-                    onChange={(event) => setDailyMinutes(event.target.value)}
-                    required
-                  />
-                </label>
-                <label className="block text-xs font-semibold text-[#557163]">
-                  Mục tiêu mỗi tháng (giờ)
-                  <input
-                    className="mt-2 h-12 w-full rounded-xl border border-[#dfe7df] px-3 text-sm text-[#173e2f] outline-none focus:border-[#4f8068] focus:ring-4 focus:ring-[#e5efe5]"
-                    type="number"
-                    min={1}
-                    max={744}
-                    value={monthlyHours}
-                    onChange={(event) => setMonthlyHours(event.target.value)}
-                    required
-                  />
-                </label>
+                <Stepper
+                  label="Mỗi ngày"
+                  unit="phút"
+                  min={15}
+                  max={1440}
+                  step={15}
+                  value={Number(dailyMinutes)}
+                  onChange={(value) => setDailyMinutes(String(value))}
+                />
+                <Stepper
+                  label="Mỗi tháng"
+                  unit="giờ"
+                  min={1}
+                  max={744}
+                  step={5}
+                  value={Number(monthlyHours)}
+                  onChange={(value) => setMonthlyHours(String(value))}
+                />
               </>
             )}
             {section === 'notifications' && (
@@ -2537,20 +1874,12 @@ function AccountDetail({
                   ['dailyRewards', 'Quà điểm danh hằng ngày'],
                   ['shopUpdates', 'Mua cây và cập nhật cửa hàng'],
                 ] as const).map(([key, label]) => (
-                  <label
+                  <Toggle
                     key={key}
-                    className="flex items-center justify-between gap-3 rounded-xl bg-[#f5f7f3] px-3 py-3 text-sm text-[#315140]"
-                  >
-                    {label}
-                    <input
-                      type="checkbox"
-                      checked={settings[key]}
-                      onChange={(event) =>
-                        setSettings((current) => ({ ...current, [key]: event.target.checked }))
-                      }
-                      className="h-5 w-5 accent-[#174d38]"
-                    />
-                  </label>
+                    label={label}
+                    checked={settings[key]}
+                    onChange={(checked) => setSettings((current) => ({ ...current, [key]: checked }))}
+                  />
                 ))}
                 <p className="rounded-xl bg-[#fff7e6] p-3 text-xs leading-5 text-[#8a6a2c]">
                   Đây là thông báo trong ứng dụng. Push khi ứng dụng đóng cần cấu hình FCM/APNs và
@@ -2580,10 +1909,10 @@ function AccountDetail({
 function BottomNav({ page, setPage }: { page: Page; setPage: (p: Page) => void }) {
   const items: [Page, IconName, string][] = [
     ['home', 'home', 'Trang chủ'],
-    ['ranking', 'trophy', 'Xếp hạng'],
+    ['planner', 'target', 'Kế hoạch'],
+    ['forest', 'leaf', 'Khu rừng'],
+    ['stats', 'trophy', 'Thống kê'],
     ['social', 'users', 'Bạn bè'],
-    ['garden', 'leaf', 'Khu vườn'],
-    ['shop', 'store', 'Cửa hàng'],
     ['account', 'user', 'Tài khoản'],
   ]
   return (
@@ -2692,52 +2021,6 @@ function WarningModal({
 }
 
 // Bỏ cuộc: ném dislike, cà chua, trứng từ hai bên màn hình vào giữa.
-function ThrowBurst({ onDone }: { onDone: () => void }) {
-  const items = useMemo(
-    () =>
-      Array.from({ length: 26 }, (_, i) => {
-        const fromLeft = i % 2 === 0
-        return {
-          emoji: ['👎', '🍅', '🥚', '👎', '🍅', '🥚', '😖'][i % 7],
-          top: 10 + Math.random() * 70,
-          fromLeft,
-          dx: (fromLeft ? 1 : -1) * (35 + Math.random() * 30),
-          rot: (Math.random() - 0.5) * 720,
-          delay: Math.random() * 0.9,
-          size: 26 + Math.random() * 22,
-        }
-      }),
-    [],
-  )
-  useEffect(() => {
-    const id = window.setTimeout(onDone, 2600)
-    return () => window.clearTimeout(id)
-  }, [onDone])
-  return (
-    <div className="pointer-events-none fixed inset-0 z-[60] overflow-hidden" aria-hidden="true">
-      {items.map((item, i) => (
-        <span
-          key={i}
-          className="throw-item absolute"
-          style={
-            {
-              top: `${item.top}%`,
-              [item.fromLeft ? 'left' : 'right']: '-60px',
-              fontSize: item.size,
-              animationDelay: `${item.delay}s`,
-              '--dx': `${item.dx}vw`,
-              '--rot': `${item.rot}deg`,
-            } as CSSProperties
-          }
-        >
-          {item.emoji}
-        </span>
-      ))}
-    </div>
-  )
-}
-
-// Hoàn thành: pháo hoa vẽ bằng canvas, tự tắt sau vài giây.
 function Fireworks({ onDone }: { onDone: () => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
@@ -2799,99 +2082,50 @@ function Fireworks({ onDone }: { onDone: () => void }) {
 }
 
 // Bảng chọn cây để nuôi trong phiên: cây đã có thì chọn được, cây chưa có thì khóa.
-function PlantPicker({
-  ownedPlantIds,
-  selectedId,
-  onPick,
-  onClose,
-}: {
-  ownedPlantIds: string[]
-  selectedId: string
-  onPick: (plantId: string) => void
-  onClose: () => void
-}) {
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-[#112d23]/60 p-3 backdrop-blur-[2px] sm:items-center"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-label="Chọn cây để nuôi"
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[440px] rounded-[28px] bg-[#f8faf6] p-5 text-[#173e2f]"
-      >
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-[.18em] text-[#79907f]">Phiên tập trung</p>
-            <h2 className="font-serif text-xl font-semibold">Chọn cây để nuôi</h2>
-          </div>
-          <button
-            onClick={onClose}
-            className="grid h-9 w-9 place-items-center rounded-full bg-[#edf1ec]"
-            aria-label="Đóng"
-          >
-            <Icon name="x" size={16} />
-          </button>
-        </div>
-        <div className="mt-4 grid grid-cols-3 gap-2">
-          {[{ id: '', name: 'Sồi (mặc định)' }, ...plantCatalog].map((plant) => {
-            const owned = plant.id === '' || ownedPlantIds.includes(plant.id)
-            const selected = plant.id === selectedId
-            return (
-              <button
-                key={plant.id || 'default'}
-                disabled={!owned}
-                onClick={() => onPick(plant.id)}
-                aria-pressed={selected}
-                className={`relative flex flex-col items-center rounded-2xl border-2 p-2 transition ${
-                  selected ? 'border-[#174d38] bg-[#e7f1e8]' : 'border-transparent bg-white hover:bg-[#f0f4ef]'
-                } disabled:cursor-not-allowed`}
-              >
-                <span className={owned ? '' : 'opacity-35 grayscale'}>
-                  <PlantSvg plantId={plant.id} stage={2} size={72} animated={selected} />
-                </span>
-                <span className="mt-1 line-clamp-1 text-[11px] font-bold">{plant.name}</span>
-                {!owned && (
-                  <span className="absolute right-2 top-2 grid h-6 w-6 place-items-center rounded-full bg-white text-[#a3762e] shadow-sm">
-                    <Icon name="lock" size={12} />
-                  </span>
-                )}
-                {selected && (
-                  <span className="absolute left-2 top-2 grid h-6 w-6 place-items-center rounded-full bg-[#174d38] text-white">
-                    <Icon name="check" size={12} />
-                  </span>
-                )}
-              </button>
-            )
-          })}
-        </div>
-        <p className="mt-3 text-center text-[11px] text-[#7d8c83]">Cây có ổ khóa: mua ở Cửa hàng để mở.</p>
-      </div>
-    </div>
-  )
-}
-
 function CelebrationModal({
   minutes,
   coins,
   plantId,
   gardenName,
+  session,
+  gift,
+  multiplier,
+  rarePlant,
   onClose,
   onShare,
+  onSessionUpdated,
 }: {
   minutes: number
   coins: number
   plantId: string | null
   gardenName: string | null
+  session: SessionRecord | null
+  gift: number
+  multiplier: number
+  rarePlant: string | null
   onClose: () => void
   onShare: () => Promise<boolean>
+  onSessionUpdated: (session: SessionRecord) => void
 }) {
   const [shared, setShared] = useState(false)
+  const tags = useUserData().tags
+  const [rating, setRating] = useState(0)
+  const [tag, setTag] = useState('')
+  const [note, setNote] = useState('')
+  const close = async () => {
+    if (session && (rating || tag || note.trim())) {
+      try {
+        onSessionUpdated((await updateSessionMeta(session.id, { rating: rating || undefined, tag: tag || undefined, note: note.trim() || undefined })).session)
+      } catch {
+        // Ghi chú chỉ là thêm, lỗi mạng thì bỏ qua.
+      }
+    }
+    onClose()
+  }
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#112d23]/60 p-6 backdrop-blur-[2px]"
-      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#112d23]/60 p-6 backdrop-blur-[2px]"
+      onClick={() => void close()}
     >
       <div
         role="dialog"
@@ -2909,8 +2143,29 @@ function CelebrationModal({
           <Icon name="coin" size={16} className="text-[#d8bb64]" />
           {coins > 0 ? `+${coins} Xu` : 'Học đủ 25 phút để nhận Xu'}
         </div>
+        {multiplier > 1 && (
+          <p className="mt-2 text-[11px] font-bold text-[#d8bb64]">Chuỗi ngày nhân Xu ×{multiplier}</p>
+        )}
+        {gift > 0 && <p className="mt-2 text-xs text-white/80">🎁 Quà bất ngờ: +{gift} Xu</p>}
+        {rarePlant && <p className="mt-2 text-xs font-bold text-[#f3d77d]">✨ Bạn nhận được cây hiếm mới trong bộ sưu tập!</p>}
         {gardenName && (
           <p className="mt-3 text-xs text-white/70">Đã trồng vào vườn chung “{gardenName}”.</p>
+        )}
+        {session && (
+          <div className="mt-4 rounded-2xl bg-white/8 p-3 text-left">
+            <p className="text-[10px] font-bold tracking-[.14em] text-white/55">PHIÊN NÀY THẾ NÀO?</p>
+            <div className="mt-2 flex justify-center gap-1">
+              {[1, 2, 3, 4, 5].map((value) => (
+                <button key={value} type="button" aria-label={`${value} sao`} onClick={() => setRating(value)} className={`text-2xl transition ${value <= rating ? 'text-[#f3d77d]' : 'text-white/25'}`}>★</button>
+              ))}
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {tags.map((item) => (
+                <button key={item} type="button" onClick={() => setTag(tag === item ? '' : item)} className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${tag === item ? 'bg-[#d8bb64] text-[#173f31]' : 'bg-white/10 text-white/80'}`}>{item}</button>
+              ))}
+            </div>
+            <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={140} placeholder="Ghi chú: đã học được gì?" className="mt-2 w-full rounded-xl bg-white/10 px-3 py-2 text-xs text-white outline-none placeholder:text-white/40" />
+          </div>
         )}
         <button
           disabled={shared}
@@ -2920,7 +2175,7 @@ function CelebrationModal({
           {shared ? '✓ Đã chia sẻ lên bảng tin' : 'Chia sẻ với bạn bè'}
         </button>
         <button
-          onClick={onClose}
+          onClick={() => void close()}
           className="mt-2 w-full rounded-2xl bg-[#d8bb64] py-3.5 text-sm font-bold text-[#173f31]"
         >
           Tiếp tục
@@ -3063,6 +2318,52 @@ function NotificationCenter({
   )
 }
 
+function TierUpModal({ tier, onClose }: { tier: string; onClose: () => void }) {
+  return (
+    <Sheet onClose={onClose} title="Lên cấp bậc mới">
+      <div className="text-center">
+        <div className="mx-auto grid h-32 w-32 place-items-center rounded-full bg-gradient-to-b from-[#fff3ce] to-[#f1d98a] text-6xl">👑</div>
+        <p className="mt-4 text-[10px] font-bold tracking-[.2em] text-[#b08a2e]">CHÚC MỪNG</p>
+        <h2 className="mt-1 font-serif text-3xl font-bold text-[#173e2f]">{tier}</h2>
+        <p className="mt-2 text-sm text-[#5d6f64]">Bạn đã mở khoá loài cây mới của cấp này và những lá thư gửi tương lai đang chờ.</p>
+        <button onClick={onClose} className="mt-5 w-full rounded-2xl bg-[#174d38] py-3.5 text-sm font-bold text-white">Tuyệt vời</button>
+      </div>
+    </Sheet>
+  )
+}
+
+// Phiên học xong lúc mất mạng: lưu tạm trên máy, có mạng lại thì gửi lên.
+const PENDING = 'focust-pending-sessions'
+type PendingSession = { minutes: number; taskId: string; plantId: string | null; gardenId: string | null }
+const readPending = (): PendingSession[] => {
+  try {
+    return JSON.parse(localStorage.getItem(PENDING) ?? '[]') as PendingSession[]
+  } catch {
+    return []
+  }
+}
+function queuePendingSession(session: PendingSession) {
+  localStorage.setItem(PENDING, JSON.stringify([...readPending(), session]))
+}
+let flushing = false
+async function flushPendingSessions() {
+  if (flushing || !navigator.onLine) return 0
+  flushing = true
+  let sent = 0
+  try {
+    for (const session of readPending()) {
+      await recordFocusSession(session)
+      sent += 1
+      localStorage.setItem(PENDING, JSON.stringify(readPending().slice(1)))
+    }
+  } catch {
+    // Gửi lại lần sau.
+  } finally {
+    flushing = false
+  }
+  return sent
+}
+
 export default function FocustApp() {
   const [authed, setAuthed] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -3096,7 +2397,23 @@ export default function FocustApp() {
     coins: number
     plantId: string | null
     gardenName: string | null
+    session: SessionRecord | null
+    gift: number
+    multiplier: number
+    rarePlant: string | null
   } | null>(null)
+  const [tierUp, setTierUp] = useState<string | null>(null)
+  const [history, setHistory] = useState<HistoryView>({ sessions: [], claims: { badges: [], quests: {}, weekly: [] }, freezes: 0 })
+  const [forestTab, setForestTab] = useState<'forest' | 'collection' | 'shop'>('forest')
+  const [statsTab, setStatsTab] = useState<'stats' | 'badges' | 'ranking'>('stats')
+  const prefs = usePrefs()
+  const refreshHistory = useCallback(async () => {
+    try {
+      setHistory(await getHistory())
+    } catch {
+      // Máy chủ chưa cập nhật hoặc mất mạng: giữ lịch sử đang có.
+    }
+  }, [])
   const [activeGarden, setActiveGardenState] = useState<ActiveGarden>(() => {
     try {
       return JSON.parse(localStorage.getItem('focust-active-garden') ?? 'null') as ActiveGarden
@@ -3126,6 +2443,9 @@ export default function FocustApp() {
       setFocusProgress(normalizeFocusProgress(data.focusProgress))
       setFavoritePlantIds(data.favoritePlantIds ?? [])
       setAuthed(true)
+      void refreshHistory()
+      void syncUserData().then(() => rescheduleReminders(getUserData().schedule, data.tasks))
+      void flushPendingSessions()
     } catch {
       await logoutAppUser()
       setAuthed(false)
@@ -3135,11 +2455,30 @@ export default function FocustApp() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [refreshHistory])
   useEffect(() => {
-    if (hasSupabaseSession()) void loadData()
-    else setLoading(false)
+    void consumeOAuthSession().then((fromGoogle) => {
+      if (fromGoogle || hasSupabaseSession()) void loadData()
+      else setLoading(false)
+    })
   }, [loadData])
+  useEffect(() => {
+    setUserDataErrorHandler(setNotice)
+    applyReminders(prefs.reminder.enabled, prefs.reminder.time)
+    const onOnline = () => void flushPendingSessions().then((count) => count && setNotice(`Đã đồng bộ ${count} phiên học lưu tạm.`))
+    window.addEventListener('online', onOnline)
+    return () => window.removeEventListener('online', onOnline)
+  }, [])
+  // Chủ đề màu: đổi biến CSS dùng chung cho toàn app.
+  useEffect(() => {
+    const theme = themes[prefs.theme]
+    const root = document.documentElement.style
+    root.setProperty('--brand', theme.card)
+    root.setProperty('--accent', theme.accent)
+    root.setProperty('--page', theme.page)
+    root.setProperty('--shell', theme.shell)
+    document.documentElement.dataset.theme = prefs.theme
+  }, [prefs.theme])
   useEffect(() => {
     if (!authed || !user) return
     let active = true
@@ -3215,7 +2554,7 @@ export default function FocustApp() {
     }
   }, [authed, user?.id])
   useEffect(() => {
-    if (page !== 'garden' && page !== 'shop') return
+    if (page !== 'forest') return
     let cancelled = false
     const loadPlantImages = async () => {
       try {
@@ -3268,7 +2607,7 @@ export default function FocustApp() {
     }
   }, [])
   const completeSession = useCallback(
-    async (minutes: number, taskId: string, plantId: string | null) => {
+    async ({ minutes, taskId, plantId }: SessionResult) => {
       try {
         const result = await recordFocusSession({
           minutes,
@@ -3280,20 +2619,41 @@ export default function FocustApp() {
         setRanking(result.ranking)
         setWallet(result.wallet)
         setFocusProgress(normalizeFocusProgress(result.focusProgress))
+        if (result.session) setHistory((current) => ({ ...current, sessions: [...current.sessions, result.session] }))
         void refreshNotifications()
         setFireworks(true)
+        if (result.newTier) setTierUp(result.newTier)
         setCelebration({
           minutes,
           coins: result.coinsAdded,
           plantId,
           gardenName: result.garden?.name ?? null,
+          session: result.session ?? null,
+          gift: result.gift ?? 0,
+          multiplier: result.multiplier ?? 1,
+          rarePlant: result.rarePlant ?? null,
         })
       } catch (error) {
+        // Mất mạng: lưu tạm trên máy, có mạng lại thì tự gửi.
+        if (!navigator.onLine || error instanceof TypeError) {
+          queuePendingSession({ minutes, taskId, plantId, gardenId: activeGarden?.id ?? null })
+          setFireworks(true)
+          setNotice('Không có mạng: phiên học đã lưu tạm và sẽ tự đồng bộ khi có mạng lại.')
+          return
+        }
         setNotice(error instanceof Error ? error.message : 'Chưa thể lưu phiên học.')
       }
     },
     [activeGarden?.id, refreshNotifications],
   )
+  const failSession = useCallback(async (input: SessionResult & { reason: string }) => {
+    try {
+      const { session } = await recordFailedSession(input)
+      setHistory((current) => ({ ...current, sessions: [...current.sessions, session] }))
+    } catch {
+      // Ghi nhận cây héo chỉ để thống kê, lỗi mạng thì bỏ qua.
+    }
+  }, [])
   const markRead = useCallback(async (id: string) => {
     try {
       setNotifications(await markNotificationRead(id))
@@ -3339,11 +2699,110 @@ export default function FocustApp() {
         : wallet?.ownedPlantIds ?? [],
     [user?.isVip, wallet?.ownedPlantIds],
   )
+  const availablePlantIds = useMemo(
+    () => [...accessiblePlantIds, ...tierUnlockedPlantIds(ranking?.current?.tier ?? 'Cố nông')],
+    [accessiblePlantIds, ranking?.current?.tier],
+  )
+  const logout = useCallback(async () => {
+    await logoutAppUser()
+    setUser(null)
+    setDemoMode(false)
+    setWallet(null)
+    setAuthed(false)
+  }, [])
+  const emptyWallet = useMemo(() => ({ balance: 0, ownedPlantIds: [], dailyRewardClaimed: false }), [])
+  const updateSession = useCallback(
+    (session: SessionRecord) =>
+      setHistory((current) => ({
+        ...current,
+        sessions: current.sessions.map((item) => (item.id === session.id ? session : item)),
+      })),
+    [],
+  )
   const body = useMemo(
     () =>
-      page === 'home' ? null : page === 'ranking' && ranking ? (
-        <Ranking ranking={ranking} />
-      ) : page === 'social' && user ? (
+      page === 'home' || !user ? null : page === 'planner' ? (
+        <>
+          <Header title="Kế hoạch" subtitle="VIỆC HÔM NAY, MỤC TIÊU, LỊCH THI" />
+          <Planner tasks={tasks} sessions={history.sessions} />
+        </>
+      ) : page === 'forest' ? (
+        <>
+          <Header title="Khu rừng" subtitle="MỖI CÂY LÀ MỘT LẦN TẬP TRUNG" />
+          <div className="px-5 pb-4">
+            <Segmented
+              options={[['forest', 'Khu rừng'], ['collection', 'Bộ sưu tập'], ['shop', 'Cửa hàng']] as const}
+              value={forestTab}
+              onChange={setForestTab}
+            />
+          </div>
+          {forestTab === 'forest' ? (
+            <section className="px-5 pb-10">
+            <ForestView
+              sessions={history.sessions}
+              goals={goals}
+              wallet={wallet ?? emptyWallet}
+              onWallet={setWallet}
+              onSessionUpdated={updateSession}
+              onNotify={setNotice}
+            />
+            </section>
+          ) : forestTab === 'collection' ? (
+            <Garden
+              ownedPlantIds={availablePlantIds}
+              favoritePlantIds={favoritePlantIds}
+              plantImages={plantImages}
+              onToggleFavorite={toggleFavoritePlant}
+            />
+          ) : wallet ? (
+            <Shop
+              wallet={wallet}
+              isVip={user.isVip === true}
+              plantImages={plantImages}
+              onWalletChange={setWallet}
+              onNotify={setNotice}
+              onNotificationsChanged={refreshNotifications}
+              onVip={() => setVip(true)}
+            />
+          ) : (
+            <section className="px-5">
+              <p role="alert" className="rounded-2xl bg-[#fff0ed] p-4 text-sm text-[#9e4c42]">
+                Cửa hàng cần cập nhật database và Edge Function Supabase trước khi sử dụng.
+              </p>
+            </section>
+          )}
+        </>
+      ) : page === 'stats' ? (
+        <>
+          <Header title="Thống kê" subtitle="NHÌN LẠI HÀNH TRÌNH" />
+          <div className="px-5 pb-4">
+            <Segmented
+              options={[['stats', 'Thống kê'], ['badges', 'Thành tích'], ['ranking', 'Xếp hạng']] as const}
+              value={statsTab}
+              onChange={setStatsTab}
+            />
+          </div>
+          {statsTab === 'stats' ? (
+            <section className="px-5 pb-10">
+              <StatsOverview history={history} tasks={tasks} goals={goals} />
+            </section>
+          ) : statsTab === 'badges' ? (
+            <section className="px-5 pb-10">
+            <Achievements
+              history={history}
+              user={user}
+              wallet={wallet ?? emptyWallet}
+              onHistory={setHistory}
+              onWallet={setWallet}
+              onUser={setUser}
+              onNotify={setNotice}
+            />
+            </section>
+          ) : ranking ? (
+            <Ranking ranking={ranking} />
+          ) : null}
+        </>
+      ) : page === 'social' ? (
         <>
           <Header title="Bạn bè" subtitle="CÙNG HỌC, CÙNG TRỒNG RỪNG" />
           <Social
@@ -3353,38 +2812,10 @@ export default function FocustApp() {
             onNotify={setNotice}
           />
         </>
-      ) : page === 'garden' ? (
-        <Garden
-          ownedPlantIds={accessiblePlantIds}
-          favoritePlantIds={favoritePlantIds}
-          plantImages={plantImages}
-          onToggleFavorite={toggleFavoritePlant}
-        />
-      ) : page === 'shop' ? (
-        wallet ? (
-          <Shop
-            wallet={wallet}
-            isVip={user?.isVip === true}
-            plantImages={plantImages}
-            onWalletChange={setWallet}
-            onNotify={setNotice}
-            onNotificationsChanged={refreshNotifications}
-            onVip={() => setVip(true)}
-          />
-        ) : (
-          <>
-            <Header title="Cửa hàng" subtitle="ƯƠM MẦM MỚI" />
-            <section className="px-5">
-              <p role="alert" className="rounded-2xl bg-[#fff0ed] p-4 text-sm text-[#9e4c42]">
-                Cửa hàng cần cập nhật database và Edge Function Supabase trước khi sử dụng.
-              </p>
-            </section>
-          </>
-        )
-      ) : user ? (
+      ) : (
         <Account
           user={user}
-          wallet={wallet ?? { balance: 0, ownedPlantIds: [], dailyRewardClaimed: false }}
+          wallet={wallet ?? emptyWallet}
           goals={goals}
           demoMode={demoMode}
           notificationSettings={notificationSettings}
@@ -3415,29 +2846,32 @@ export default function FocustApp() {
             setNotificationSettings(settings)
             setNotice('Cài đặt thông báo đã được cập nhật.')
           }}
-          onLogout={async () => {
-            await logoutAppUser()
-            setUser(null)
-            setDemoMode(false)
-            setWallet(null)
-            setAuthed(false)
-          }}
+          onLogout={() => void logout()}
+          onDeleted={() => void logout()}
+          onOnboarding={() => setPrefs({ onboarded: false })}
           onVip={() => setVip(true)}
         />
-      ) : null,
+      ),
     [
-      accessiblePlantIds,
       activeGarden,
+      availablePlantIds,
       demoMode,
+      emptyWallet,
       favoritePlantIds,
+      forestTab,
       goals,
+      history,
+      logout,
       notificationSettings,
       page,
       plantImages,
       ranking,
       refreshNotifications,
       setActiveGarden,
+      statsTab,
+      tasks,
       toggleFavoritePlant,
+      updateSession,
       user,
       wallet,
     ],
@@ -3451,13 +2885,15 @@ export default function FocustApp() {
           focusProgress={focusProgress}
           name={user?.name ?? ''}
           streak={user?.streak ?? 0}
-          ownedPlantIds={accessiblePlantIds}
+          availablePlantIds={availablePlantIds}
           tasks={tasks}
           onAppChanged={(changed) =>
             setApps((current) => current.map((app) => (app.id === changed.id ? changed : app)))
           }
           onAppsDetected={setApps}
           onSessionComplete={completeSession}
+          onSessionFailed={failSession}
+          onOpenPlanner={() => setPage('planner')}
           onTaskCreated={(task) => setTasks((current) => [...current, task])}
           onTaskUpdated={(updatedTask) =>
             setTasks((current) =>
@@ -3468,7 +2904,7 @@ export default function FocustApp() {
           gardenName={activeGarden?.name ?? null}
         />
     ),
-    [activeGarden?.name, accessiblePlantIds, apps, completeSession, focusProgress, goals, tasks, user?.name, user?.streak],
+    [activeGarden?.name, availablePlantIds, apps, completeSession, failSession, focusProgress, goals, tasks, user?.name, user?.streak],
   )
   const notificationContext = useMemo(
     () => ({
@@ -3501,8 +2937,8 @@ export default function FocustApp() {
     )
   return (
     <NotificationContext.Provider value={notificationContext}>
-      <main className="min-h-[100dvh] bg-[#edf1ed] text-[#173e2f]">
-        <div className="app-shell mx-auto min-h-[100dvh] max-w-[460px] bg-[#f8faf6] shadow-2xl lg:grid lg:max-w-[1240px] lg:grid-cols-[232px_minmax(0,1fr)]">
+      <main className="min-h-[100dvh] bg-[var(--page,#edf1ed)] text-[#173e2f]">
+        <div className="app-shell mx-auto min-h-[100dvh] max-w-[460px] bg-[var(--shell,#f8faf6)] shadow-2xl lg:grid lg:max-w-[1240px] lg:grid-cols-[232px_minmax(0,1fr)]">
           <div className="min-h-[calc(100dvh-70px)] lg:min-h-0 lg:pb-8">
             <div hidden={page !== 'home'}>{home}</div>
             <div className="lg:mx-auto lg:max-w-[980px]">{body}</div>
@@ -3517,6 +2953,7 @@ export default function FocustApp() {
           <CelebrationModal
             {...celebration}
             onClose={() => setCelebration(null)}
+            onSessionUpdated={updateSession}
             onShare={async () => {
               try {
                 await sharePost({ text: '', shareLastSession: true })
@@ -3528,6 +2965,8 @@ export default function FocustApp() {
             }}
           />
         )}
+        {tierUp && !celebration && <TierUpModal tier={tierUp} onClose={() => setTierUp(null)} />}
+        {!prefs.onboarded && <Onboarding onDone={() => setPrefs({ onboarded: true })} />}
         {notificationsOpen && (
           <NotificationCenter
             notifications={notifications}

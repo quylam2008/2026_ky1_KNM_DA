@@ -1,5 +1,10 @@
 'use client'
 
+import type { SessionRecord } from '../supabase/functions/make-server-23149b0b/rules'
+import type { UserData } from './userdata'
+
+export type { SessionRecord }
+
 import { supabaseApiKey, supabaseUrl } from './supabase-info'
 
 export type AppUserView = {
@@ -445,6 +450,11 @@ export const recordFocusSession = (input: {
   gardenId?: string | null
 }) =>
   request<{
+    session: SessionRecord
+    multiplier: number
+    gift: number
+    rarePlant: string | null
+    newTier: string | null
     garden: { id: string; name: string } | null
     profile: AppUserView
     ranking: RankingView
@@ -466,6 +476,17 @@ export type PublicUserView = {
   focusMinutes: number
   streak: number
   tier: string
+  weeklyMinutes: number
+}
+
+export type ChallengeView = {
+  id: string
+  fromId: string
+  toId: string
+  start: string
+  end: string
+  scores: Record<string, number>
+  finished: boolean
 }
 
 export type FeedPostView = {
@@ -487,6 +508,7 @@ export type SharedGardenView = {
   memberIds: string[]
   trees: { id: string; userId: string; plantId: string | null; minutes: number; completedAt: string }[]
   createdAt: string
+  code?: string
 }
 
 export type SocialView = {
@@ -496,6 +518,7 @@ export type SocialView = {
   users: PublicUserView[]
   feed: FeedPostView[]
   gardens: SharedGardenView[]
+  challenges: ChallengeView[]
 }
 
 export type UserSearchResult = PublicUserView & {
@@ -528,3 +551,59 @@ export const inviteToSharedGarden = (gardenId: string, userId: string) =>
   post(`gardens/${encodeURIComponent(gardenId)}/invite`, { userId })
 export const leaveSharedGarden = (gardenId: string) =>
   post(`gardens/${encodeURIComponent(gardenId)}/leave`)
+
+export const nudgeFriend = (userId: string) =>
+  request<{ ok: true }>(`friends/${encodeURIComponent(userId)}/nudge`, { method: 'POST', body: '{}' })
+export const cheerFriend = (userId: string) =>
+  request<{ ok: true }>(`friends/${encodeURIComponent(userId)}/cheer`, { method: 'POST', body: '{}' })
+export const startChallenge = (friendId: string) => post('challenges', { friendId })
+export const joinGardenByCode = (code: string) => post('gardens/join', { code })
+export type PublicProfileView = {
+  user: PublicUserView
+  relation: 'self' | 'friend' | 'incoming' | 'outgoing' | 'none'
+  badges: string[]
+  treeCount: number
+  recentTrees: { id: string; plantId: string | null; minutes: number; completedAt: string }[]
+}
+export const getPublicProfile = (userId: string) =>
+  request<PublicProfileView>(`users/${encodeURIComponent(userId)}/profile`)
+
+export type ClaimsView = { badges: string[]; quests: Record<string, string[]>; weekly: string[] }
+export type HistoryView = { sessions: SessionRecord[]; claims: ClaimsView; freezes: number }
+export const getHistory = () => request<HistoryView>('history')
+export const recordFailedSession = (input: { minutes: number; taskId: string; plantId: string | null; reason: string }) =>
+  request<{ session: SessionRecord }>('focus-sessions/failed', { method: 'POST', body: JSON.stringify(input) })
+export const updateSessionMeta = (id: string, input: { note?: string; rating?: number; tag?: string }) =>
+  request<{ session: SessionRecord }>(`focus-sessions/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(input) })
+export const claimReward = (kind: 'badge' | 'quest' | 'weekly', id: string) =>
+  request<{ claims: ClaimsView; reward: number; wallet: WalletView }>(`claims/${kind}`, { method: 'POST', body: JSON.stringify({ id }) })
+export const buyStreakFreeze = () =>
+  request<{ profile: AppUserView & { freezes?: number }; wallet: WalletView }>('streak/freeze', { method: 'POST', body: '{}' })
+export const spendCoins = (amount: number) =>
+  request<{ wallet: WalletView }>('wallet/spend', { method: 'POST', body: JSON.stringify({ amount }) })
+export const loadUserData = () => request<{ data: Partial<UserData> }>('user-data').then((result) => result.data)
+export const saveUserData = (data: UserData) =>
+  request<{ ok: true }>('user-data', { method: 'PUT', body: JSON.stringify({ data }) })
+export const deleteAccount = (confirm: string) =>
+  request<{ ok: true }>('account', { method: 'DELETE', body: JSON.stringify({ confirm }) })
+
+// Đăng nhập Google: Supabase chuyển hướng sang Google rồi quay lại app kèm phiên đăng nhập.
+// Cần bật nhà cung cấp Google trong Supabase (Authentication > Providers).
+export async function signInWithGoogle() {
+  const { supabase } = await import('./supabaseClient')
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: window.location.origin + window.location.pathname },
+  })
+  if (error) throw new Error(error.message)
+}
+
+export async function consumeOAuthSession() {
+  if (!/access_token=|code=/.test(window.location.hash + window.location.search)) return false
+  const { supabase } = await import('./supabaseClient')
+  const { data } = await supabase.auth.getSession()
+  if (!data.session) return false
+  saveSession({ access_token: data.session.access_token, refresh_token: data.session.refresh_token, expires_at: data.session.expires_at })
+  window.history.replaceState(null, '', window.location.pathname)
+  return true
+}

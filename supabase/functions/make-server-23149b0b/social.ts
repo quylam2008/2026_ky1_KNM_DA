@@ -22,7 +22,8 @@ export type FeedPost = {
   likes: string[]
 }
 export type GardenTree = { id: string; userId: string; plantId: string | null; minutes: number; completedAt: string }
-export type SharedGarden = { id: string; name: string; ownerId: string; memberIds: string[]; trees: GardenTree[]; createdAt: string }
+export type SharedGarden = { id: string; name: string; ownerId: string; memberIds: string[]; trees: GardenTree[]; createdAt: string; code?: string }
+export type Challenge = { id: string; fromId: string; toId: string; start: string; end: string }
 
 export class SocialError extends Error {
   status: number
@@ -195,8 +196,10 @@ export const createGarden = async (store: Store, userId: string, nameInput: unkn
     memberIds: [userId, ...invited],
     trees: [],
     createdAt: new Date().toISOString(),
+    code: Math.random().toString(36).slice(2, 8).toUpperCase(),
   }
   await store.set(`garden-room:${garden.id}`, garden)
+  await store.set(`garden-code:${garden.code}`, garden.id)
   for (const memberId of garden.memberIds)
     await store.set(`garden-rooms:${memberId}`, withId(await getGardenIds(store, memberId), garden.id))
   return garden
@@ -231,4 +234,35 @@ export const plantInGarden = async (store: Store, userId: string, gardenId: stri
   ].slice(-200)
   await store.set(`garden-room:${gardenId}`, garden)
   return garden
+}
+
+// Vào vườn bằng mã mời (dùng cho lớp học, không cần kết bạn trước).
+export const joinGardenByCode = async (store: Store, userId: string, codeInput: unknown) => {
+  const code = typeof codeInput === 'string' ? codeInput.trim().toUpperCase() : ''
+  const gardenId = code ? ((await store.get(`garden-code:${code}`)) as string | undefined) : undefined
+  const garden = gardenId ? await getGarden(store, gardenId) : undefined
+  if (!garden) throw new SocialError('Mã vườn không đúng.', 404)
+  if (garden.memberIds.includes(userId)) throw new SocialError('Bạn đã ở trong vườn này.', 409)
+  if (garden.memberIds.length >= 50) throw new SocialError('Vườn đã đủ 50 người.')
+  garden.memberIds = [...garden.memberIds, userId]
+  await store.set(`garden-room:${garden.id}`, garden)
+  await store.set(`garden-rooms:${userId}`, withId(await getGardenIds(store, userId), garden.id))
+  return garden
+}
+
+export const getChallenges = async (store: Store, userId: string) => {
+  const saved = await store.get(`challenges:${userId}`)
+  return Array.isArray(saved) ? (saved as Challenge[]) : []
+}
+
+export const createChallenge = async (store: Store, userId: string, friendId: string, today: string, end: string) => {
+  const { friends } = await getFriendState(store, userId)
+  if (!friends.includes(friendId)) throw new SocialError('Chỉ thách đấu được bạn bè.')
+  const mine = await getChallenges(store, userId)
+  if (mine.some((item) => item.end >= today && (item.fromId === friendId || item.toId === friendId)))
+    throw new SocialError('Hai bạn đang có một thử thách chưa kết thúc.', 409)
+  const challenge: Challenge = { id: crypto.randomUUID(), fromId: userId, toId: friendId, start: today, end }
+  await store.set(`challenges:${userId}`, [...mine, challenge].slice(-20))
+  await store.set(`challenges:${friendId}`, [...(await getChallenges(store, friendId)), challenge].slice(-20))
+  return challenge
 }

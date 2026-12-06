@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import {
   acceptFriendRequest,
+  cheerFriend,
+  getPublicProfile,
+  joinGardenByCode,
+  nudgeFriend,
+  startChallenge,
+  type ChallengeView,
+  type PublicProfileView,
   createSharedGarden,
   deleteFeedPost,
   getSocial,
@@ -18,9 +25,12 @@ import {
   type UserSearchResult,
 } from './supabase-api'
 import { PlantSvg } from './plants'
+import { Sheet } from './ui'
+import { badges } from '../supabase/functions/make-server-23149b0b/rules'
 
 export type ActiveGarden = { id: string; name: string } | null
 type Tab = 'feed' | 'gardens' | 'friends'
+type OpenProfile = (userId: string) => void
 
 const avatarColors = ['#2f7d57', '#b0703c', '#4b6cb7', '#a8487a', '#6a5acd', '#c2893a', '#2c8c8c']
 const colorOf = (id: string) =>
@@ -77,6 +87,15 @@ export default function Social({
   const [data, setData] = useState<SocialView | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [profileId, setProfileId] = useState<string | null>(null)
+  // Link mời kết bạn dạng ?add=tên_người_dùng: mở tab bạn bè và tìm sẵn.
+  const [addQuery] = useState(() => new URLSearchParams(window.location.search).get('add') ?? '')
+  useEffect(() => {
+    if (addQuery) {
+      setTab('friends')
+      window.history.replaceState(null, '', window.location.pathname)
+    }
+  }, [addQuery])
 
   const load = useCallback(async () => {
     try {
@@ -164,6 +183,7 @@ export default function Social({
           busy={busy}
           run={run}
           onFindFriends={() => setTab('friends')}
+          onOpenProfile={setProfileId}
         />
       )}
       {data && tab === 'gardens' && (
@@ -177,7 +197,25 @@ export default function Social({
           onFindFriends={() => setTab('friends')}
         />
       )}
-      {data && tab === 'friends' && <Friends data={data} busy={busy} run={run} />}
+      {data && tab === 'friends' && (
+        <Friends
+          data={data}
+          busy={busy}
+          run={run}
+          currentUserId={currentUserId}
+          initialQuery={addQuery}
+          onNotify={onNotify}
+          onOpenProfile={setProfileId}
+        />
+      )}
+      {profileId && (
+        <ProfileSheet
+          userId={profileId}
+          onClose={() => setProfileId(null)}
+          busy={busy}
+          run={run}
+        />
+      )}
     </section>
   )
 }
@@ -191,6 +229,7 @@ function Feed({
   busy,
   run,
   onFindFriends,
+  onOpenProfile,
 }: {
   data: SocialView
   users: Map<string, PublicUserView>
@@ -198,6 +237,7 @@ function Feed({
   busy: boolean
   run: Run
   onFindFriends: () => void
+  onOpenProfile: OpenProfile
 }) {
   const [text, setText] = useState('')
   const [withSession, setWithSession] = useState(true)
@@ -219,15 +259,14 @@ function Feed({
             className="w-full resize-none rounded-xl bg-[#f3f6f2] p-3 text-sm outline-none focus:ring-2 focus:ring-[#174d38]/25"
           />
           <div className="mt-2 flex items-center justify-between gap-2">
-            <label className="flex items-center gap-2 text-[11px] text-[#5d6f64]">
-              <input
-                type="checkbox"
-                checked={withSession}
-                onChange={(e) => setWithSession(e.target.checked)}
-                className="accent-[#174d38]"
-              />
-              Kèm phiên học gần nhất
-            </label>
+            <button
+              type="button"
+              aria-pressed={withSession}
+              onClick={() => setWithSession(!withSession)}
+              className={`rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${withSession ? 'bg-[#e2ede2] text-[#174d38]' : 'bg-[#f3f6f2] text-[#8a978f]'}`}
+            >
+              {withSession ? '✓ ' : ''}Kèm phiên học gần nhất
+            </button>
             <button disabled={busy || (!withSession && !text.trim())} className={primaryBtn}>
               Chia sẻ
             </button>
@@ -253,28 +292,14 @@ function Feed({
             liked={post.likes.includes(currentUserId)}
             busy={busy}
             run={run}
+            onOpenProfile={onOpenProfile}
           />
         ))}
       </div>
-      <aside className={`${card} mt-3 hidden lg:mt-0 lg:block`}>
-        <h3 className="font-serif text-base font-bold text-[#173e2f]">Xếp hạng nhóm bạn</h3>
-        {data.friends.length === 0 ? (
-          <p className="mt-2 text-xs text-[#8b968f]">Chưa có bạn bè.</p>
-        ) : (
-          <ol className="mt-3 space-y-2">
-            {[...data.friends, ...data.users.filter((u) => u.id === currentUserId)]
-              .sort((a, b) => b.focusMinutes - a.focusMinutes)
-              .map((user, index) => (
-                <li key={user.id} className="flex items-center gap-2 text-xs">
-                  <b className="w-4 text-[#8b968f]">{index + 1}</b>
-                  <Avatar user={user} size={28} />
-                  <span className="flex-1 truncate font-semibold">
-                    {user.id === currentUserId ? 'Bạn' : user.name}
-                  </span>
-                  <span className="text-[#5d6f64]">{hours(user.focusMinutes)}</span>
-                </li>
-              ))}
-          </ol>
+      <aside className="mt-3 space-y-3 lg:mt-0">
+        <WeeklyRanking data={data} currentUserId={currentUserId} onOpenProfile={onOpenProfile} />
+        {data.challenges.length > 0 && (
+          <Challenges data={data} users={users} currentUserId={currentUserId} />
         )}
       </aside>
     </div>
@@ -288,6 +313,7 @@ function PostCard({
   liked,
   busy,
   run,
+  onOpenProfile,
 }: {
   post: FeedPostView
   author: PublicUserView | undefined
@@ -295,12 +321,15 @@ function PostCard({
   liked: boolean
   busy: boolean
   run: Run
+  onOpenProfile: OpenProfile
 }) {
   const name = author?.name ?? 'Người dùng'
   return (
     <article className={card}>
       <header className="flex items-center gap-3">
-        <Avatar user={{ id: post.userId, name }} />
+        <button type="button" onClick={() => onOpenProfile(post.userId)} aria-label={`Xem hồ sơ ${name}`}>
+          <Avatar user={{ id: post.userId, name }} />
+        </button>
         <div className="min-w-0 flex-1">
           <b className="block truncate text-sm text-[#173e2f]">{mine ? `${name} (bạn)` : name}</b>
           <span className="text-[10px] text-[#8b968f]">
@@ -379,6 +408,7 @@ function Gardens({
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState('')
   const [memberIds, setMemberIds] = useState<string[]>([])
+  const [code, setCode] = useState('')
   const create = async (event: FormEvent) => {
     event.preventDefault()
     if (await run(() => createSharedGarden({ name, memberIds }), 'Đã tạo vườn chung.')) {
@@ -395,9 +425,30 @@ function Gardens({
           lớn dần.
         </p>
         {!creating ? (
-          <button onClick={() => setCreating(true)} className={`${primaryBtn} mt-3`}>
-            + Tạo vườn chung
-          </button>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button onClick={() => setCreating(true)} className={primaryBtn}>
+              + Tạo vườn chung
+            </button>
+            <form
+              onSubmit={async (event) => {
+                event.preventDefault()
+                if (await run(() => joinGardenByCode(code.trim().toUpperCase()), 'Đã vào vườn chung.')) setCode('')
+              }}
+              className="flex min-w-0 flex-1 gap-1.5"
+            >
+              <input
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                maxLength={8}
+                placeholder="Nhập mã vườn"
+                aria-label="Mã vườn chung"
+                className="min-w-0 flex-1 rounded-xl bg-white px-3 py-2 text-xs font-semibold uppercase tracking-wider outline-none focus:ring-2 focus:ring-[#174d38]/25"
+              />
+              <button disabled={busy || code.trim().length < 4} className={ghostBtn}>
+                Vào
+              </button>
+            </form>
+          </div>
         ) : (
           <form onSubmit={create} className="mt-3 space-y-3">
             <input
@@ -499,6 +550,7 @@ function GardenCard({
     }))
     .sort((a, b) => b.minutes - a.minutes)
   const invitable = friends.filter((friend) => !garden.memberIds.includes(friend.id))
+  const [inviting, setInviting] = useState(false)
   return (
     <article className={`${card} ${active ? 'ring-2 ring-[#d8bb64]' : ''}`}>
       <header className="flex items-start justify-between gap-2">
@@ -507,6 +559,16 @@ function GardenCard({
           <p className="text-[11px] text-[#8b968f]">
             {garden.trees.length} cây · {hours(totalMinutes)} · {garden.memberIds.length} người
           </p>
+          {garden.code && (
+            <button
+              type="button"
+              onClick={() => void navigator.clipboard?.writeText(garden.code ?? '')}
+              className="mt-1 rounded-lg bg-[#f3f6f2] px-2 py-0.5 text-[10px] font-bold tracking-[.16em] text-[#4c6156]"
+              title="Bấm để sao chép mã"
+            >
+              MÃ: {garden.code}
+            </button>
+          )}
         </div>
         <div className="flex -space-x-2">
           {garden.memberIds.slice(0, 5).map((id) => (
@@ -549,23 +611,31 @@ function GardenCard({
           {active ? '✓ Đang trồng ở vườn này' : 'Trồng vào vườn này'}
         </button>
         {invitable.length > 0 && (
-          <select
-            disabled={busy}
-            value=""
-            onChange={(e) => {
-              if (e.target.value)
-                void run(() => inviteToSharedGarden(garden.id, e.target.value), 'Đã mời vào vườn.')
-            }}
-            className={`${ghostBtn} max-w-[150px]`}
-            aria-label="Mời bạn vào vườn"
-          >
-            <option value="">+ Mời bạn</option>
-            {invitable.map((friend) => (
-              <option key={friend.id} value={friend.id}>
-                {friend.name}
-              </option>
-            ))}
-          </select>
+          <button disabled={busy} onClick={() => setInviting(true)} className={ghostBtn}>
+            + Mời bạn
+          </button>
+        )}
+        {inviting && (
+          <Sheet title="Mời bạn vào vườn" onClose={() => setInviting(false)}>
+            <ul className="space-y-2">
+              {invitable.map((friend) => (
+                <li key={friend.id}>
+                  <button
+                    disabled={busy}
+                    onClick={async () => {
+                      if (await run(() => inviteToSharedGarden(garden.id, friend.id), `Đã mời ${friend.name}.`))
+                        setInviting(false)
+                    }}
+                    className="flex w-full items-center gap-3 rounded-2xl bg-white p-3 text-left text-sm font-semibold text-[#173e2f] shadow-sm"
+                  >
+                    <Avatar user={friend} size={32} />
+                    <span className="flex-1 truncate">{friend.name}</span>
+                    <span className="text-xs text-[#2f7d57]">Mời</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Sheet>
         )}
         <button
           disabled={busy}
@@ -582,8 +652,39 @@ function GardenCard({
   )
 }
 
-function Friends({ data, busy, run }: { data: SocialView; busy: boolean; run: Run }) {
-  const [query, setQuery] = useState('')
+function Friends({
+  data,
+  busy,
+  run,
+  currentUserId,
+  initialQuery,
+  onNotify,
+  onOpenProfile,
+}: {
+  data: SocialView
+  busy: boolean
+  run: Run
+  currentUserId: string
+  initialQuery: string
+  onNotify: (message: string) => void
+  onOpenProfile: OpenProfile
+}) {
+  const [query, setQuery] = useState(initialQuery)
+  const me = data.users.find((user) => user.id === currentUserId)
+  const inviteLink = me ? `${window.location.origin}/?add=${encodeURIComponent(me.username)}` : ''
+  const ping = async (action: () => Promise<unknown>, success: string) => {
+    try {
+      await action()
+      onNotify(success)
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Có lỗi xảy ra, thử lại sau nhé.')
+    }
+  }
+  useEffect(() => {
+    if (initialQuery.trim().length >= 2) void search()
+    // Chỉ tìm một lần khi mở từ link mời.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialQuery])
   const [results, setResults] = useState<UserSearchResult[] | null>(null)
   const [searching, setSearching] = useState(false)
   const search = async (event?: FormEvent) => {
@@ -603,7 +704,9 @@ function Friends({ data, busy, run }: { data: SocialView; busy: boolean; run: Ru
   }
   const row = (user: PublicUserView, actions: ReactNode) => (
     <li key={user.id} className="flex items-center gap-3 py-2">
-      <Avatar user={user} />
+      <button type="button" onClick={() => onOpenProfile(user.id)} aria-label={`Xem hồ sơ ${user.name}`}>
+        <Avatar user={user} />
+      </button>
       <div className="min-w-0 flex-1">
         <b className="block truncate text-sm text-[#173e2f]">{user.name}</b>
         <span className="block truncate text-[10px] text-[#8b968f]">
@@ -662,6 +765,24 @@ function Friends({ data, busy, run }: { data: SocialView; busy: boolean; run: Ru
                 ),
               )}
             </ul>
+          )}
+          {inviteLink && (
+            <div className="mt-3 flex items-center gap-2 rounded-xl bg-[#f3f6f2] p-2">
+              <span className="min-w-0 flex-1 truncate text-[11px] text-[#5d6f64]">{inviteLink}</span>
+              <button
+                type="button"
+                className={ghostBtn}
+                onClick={async () => {
+                  if (navigator.share) await navigator.share({ title: 'Học cùng mình trên Focust', url: inviteLink }).catch(() => {})
+                  else {
+                    await navigator.clipboard?.writeText(inviteLink)
+                    onNotify('Đã sao chép link mời.')
+                  }
+                }}
+              >
+                Gửi link mời
+              </button>
+            </div>
           )}
         </form>
         {data.incoming.length > 0 && (
@@ -725,23 +846,223 @@ function Friends({ data, busy, run }: { data: SocialView; busy: boolean; run: Ru
         ) : (
           <ul className="mt-1 divide-y divide-[#eef1ed]">
             {data.friends.map((user) =>
-              row(
+                row(
                 user,
-                <button
-                  disabled={busy}
-                  className="rounded-xl px-2 py-2 text-[11px] font-semibold text-[#8b968f] hover:bg-[#f3f6f2]"
-                  onClick={() => {
-                    if (window.confirm(`Huỷ kết bạn với ${user.name}?`))
-                      void act(() => removeFriendship(user.id), 'Đã huỷ kết bạn.')
-                  }}
-                >
-                  Huỷ kết bạn
-                </button>,
+                <>
+                  <button
+                    disabled={busy}
+                    title="Nhắc bạn vào học"
+                    aria-label={`Nhắc ${user.name} vào học`}
+                    className="grid h-9 w-9 place-items-center rounded-xl bg-[#f3f6f2] text-base"
+                    onClick={() => void ping(() => nudgeFriend(user.id), `Đã nhắc ${user.name} vào học.`)}
+                  >
+                    👋
+                  </button>
+                  <button
+                    disabled={busy}
+                    title="Cổ vũ"
+                    aria-label={`Cổ vũ ${user.name}`}
+                    className="grid h-9 w-9 place-items-center rounded-xl bg-[#f3f6f2] text-base"
+                    onClick={() => void ping(() => cheerFriend(user.id), `Đã gửi lời cổ vũ tới ${user.name}.`)}
+                  >
+                    💪
+                  </button>
+                  <button
+                    disabled={busy}
+                    title="Thách đấu 7 ngày"
+                    aria-label={`Thách đấu ${user.name}`}
+                    className="grid h-9 w-9 place-items-center rounded-xl bg-[#f3f6f2] text-base"
+                    onClick={() => void run(() => startChallenge(user.id), `Đã thách đấu ${user.name} trong 7 ngày.`)}
+                  >
+                    ⚔️
+                  </button>
+                </>,
               ),
             )}
           </ul>
         )}
       </div>
     </div>
+  )
+}
+
+function WeeklyRanking({
+  data,
+  currentUserId,
+  onOpenProfile,
+}: {
+  data: SocialView
+  currentUserId: string
+  onOpenProfile: OpenProfile
+}) {
+  const people = [...data.friends, ...data.users.filter((u) => u.id === currentUserId)].sort(
+    (a, b) => b.weeklyMinutes - a.weeklyMinutes,
+  )
+  return (
+    <div className={card}>
+      <h3 className="font-serif text-base font-bold text-[#173e2f]">Xếp hạng tuần này</h3>
+      <p className="text-[10px] text-[#8b968f]">Tính từ thứ Hai, chỉ trong nhóm bạn</p>
+      {data.friends.length === 0 ? (
+        <p className="mt-2 text-xs text-[#8b968f]">Kết bạn để cùng đua thời gian học.</p>
+      ) : (
+        <ol className="mt-3 space-y-1">
+          {people.map((user, index) => (
+            <li key={user.id}>
+              <button
+                type="button"
+                onClick={() => onOpenProfile(user.id)}
+                className={`flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left text-xs ${user.id === currentUserId ? 'bg-[#eef3ed]' : ''}`}
+              >
+                <b className="w-5 text-center text-[#8b968f]">{['🥇', '🥈', '🥉'][index] ?? index + 1}</b>
+                <Avatar user={user} size={28} />
+                <span className="flex-1 truncate font-semibold">
+                  {user.id === currentUserId ? 'Bạn' : user.name}
+                </span>
+                <span className="font-bold text-[#315140]">{hours(user.weeklyMinutes)}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  )
+}
+
+function Challenges({
+  data,
+  users,
+  currentUserId,
+}: {
+  data: SocialView
+  users: Map<string, PublicUserView>
+  currentUserId: string
+}) {
+  const nameOf = (id: string) => (id === currentUserId ? 'Bạn' : users.get(id)?.name ?? 'Bạn bè')
+  return (
+    <div className={card}>
+      <h3 className="font-serif text-base font-bold text-[#173e2f]">Thách đấu 7 ngày</h3>
+      <ul className="mt-2 space-y-3">
+        {data.challenges.map((challenge: ChallengeView) => {
+          const a = challenge.fromId
+          const b = challenge.toId
+          const sa = challenge.scores[a] ?? 0
+          const sb = challenge.scores[b] ?? 0
+          const total = Math.max(1, sa + sb)
+          const daysLeft = Math.max(0, Math.ceil((new Date(challenge.end).getTime() - Date.now()) / 86400000))
+          const winner = sa === sb ? null : sa > sb ? a : b
+          return (
+            <li key={challenge.id}>
+              <div className="flex justify-between text-[11px] font-semibold text-[#315140]">
+                <span>{nameOf(a)} · {hours(sa)}</span>
+                <span>{hours(sb)} · {nameOf(b)}</span>
+              </div>
+              <div className="mt-1 flex h-2.5 overflow-hidden rounded-full bg-[#e8eee7]">
+                <span className="bg-[#2f7d57]" style={{ width: `${(sa / total) * 100}%` }} />
+                <span className="bg-[#c2893a]" style={{ width: `${(sb / total) * 100}%` }} />
+              </div>
+              <p className="mt-1 text-[10px] text-[#8b968f]">
+                {challenge.finished
+                  ? winner
+                    ? `Kết thúc: ${nameOf(winner)} thắng 🏆`
+                    : 'Kết thúc: hoà'
+                  : `Còn ${daysLeft} ngày`}
+              </p>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
+function ProfileSheet({
+  userId,
+  onClose,
+  busy,
+  run,
+}: {
+  userId: string
+  onClose: () => void
+  busy: boolean
+  run: Run
+}) {
+  const [profile, setProfile] = useState<PublicProfileView | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    getPublicProfile(userId)
+      .then(setProfile)
+      .catch((err) => setError(err instanceof Error ? err.message : 'Chưa thể tải hồ sơ.'))
+  }, [userId])
+  const user = profile?.user
+  return (
+    <Sheet title={user?.name ?? 'Hồ sơ'} onClose={onClose}>
+      {error && <p className="text-sm text-[#9e4c42]">{error}</p>}
+      {!profile && !error && <p className="text-center text-xs text-[#7d8c83]">Đang tải...</p>}
+      {profile && user && (
+        <div>
+          <div className="flex items-center gap-4">
+            <Avatar user={user} size={64} />
+            <div className="min-w-0">
+              <p className="truncate text-xs text-[#8b968f]">@{user.username}</p>
+              <p className="mt-1 inline-block rounded-full bg-[#fff3ce] px-2 py-0.5 text-[10px] font-bold text-[#96712a]">
+                {user.tier}
+              </p>
+            </div>
+          </div>
+          <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+            {[
+              ['Tổng giờ', hours(user.focusMinutes)],
+              ['Tuần này', hours(user.weeklyMinutes)],
+              ['Chuỗi ngày', `🔥 ${user.streak}`],
+            ].map(([label, value]) => (
+              <div key={label} className="rounded-2xl bg-white p-3 shadow-sm">
+                <b className="block text-sm text-[#173e2f]">{value}</b>
+                <span className="text-[10px] text-[#8b968f]">{label}</span>
+              </div>
+            ))}
+          </div>
+          {profile.badges.length > 0 && (
+            <div className="mt-4">
+              <p className="text-[10px] font-bold tracking-[.14em] text-[#7c8b82]">HUY HIỆU</p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {profile.badges.map((id) => {
+                  const badge = badges.find((item) => item.id === id)
+                  return badge ? (
+                    <span key={id} title={badge.desc} className="rounded-full bg-white px-2.5 py-1 text-[11px] font-semibold text-[#315140] shadow-sm">
+                      {badge.icon} {badge.name}
+                    </span>
+                  ) : null
+                })}
+              </div>
+            </div>
+          )}
+          <p className="mt-4 text-[10px] font-bold tracking-[.14em] text-[#7c8b82]">
+            KHU RỪNG · {profile.treeCount} CÂY
+          </p>
+          <div className="mt-2 grid grid-cols-6 gap-1 rounded-2xl bg-gradient-to-b from-[#dcebd6] to-[#c5dcb9] p-2">
+            {profile.recentTrees.length === 0 ? (
+              <p className="col-span-6 py-4 text-center text-xs text-[#4c6156]">Chưa có cây nào.</p>
+            ) : (
+              profile.recentTrees.map((tree) => (
+                <span key={tree.id} className="grid place-items-center" title={`${tree.minutes} phút`}>
+                  <PlantSvg plantId={tree.plantId} stage={2} size={40} />
+                </span>
+              ))
+            )}
+          </div>
+          {profile.relation === 'none' && (
+            <button
+              disabled={busy}
+              onClick={async () => {
+                if (await run(() => sendFriendRequest(user.id), 'Đã gửi lời mời kết bạn.')) onClose()
+              }}
+              className={`${primaryBtn} mt-4 w-full py-3`}
+            >
+              Kết bạn
+            </button>
+          )}
+        </div>
+      )}
+    </Sheet>
   )
 }
