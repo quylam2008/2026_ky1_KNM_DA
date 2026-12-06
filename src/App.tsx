@@ -85,7 +85,7 @@ const normalizeFocusProgress = (
   dailyHistory: progress?.dailyHistory ?? [],
 })
 import { Icon, type IconName } from './icons'
-import { plantCatalog } from './catalog'
+import { imagePlantIds, plantCatalog, regionNames, type CatalogPlant, type Region } from './catalog'
 import TimerCard, { type SessionResult } from './Timer'
 import ForestView from './Forest'
 import Planner, { TodayGlance, TodoList, rescheduleReminders } from './Planner'
@@ -95,6 +95,7 @@ import { builtInQuotes, getPrefs, isDarkMode, setPrefs, themes, usePrefs } from 
 import { Segmented, Sheet, Stepper, Toggle } from './ui'
 import { getUserData, setUserDataErrorHandler, syncUserData, useUserData } from './userdata'
 import { tierUnlockedPlantIds } from './catalog'
+import { localSession, mergeHistory, readHistoryCache, HISTORY_CACHE } from './history'
 function Tree({
   variant = 0,
   size = 80,
@@ -1120,7 +1121,7 @@ function PlantArtwork({
   imageUrl,
   size,
 }: {
-  plant: (typeof plantCatalog)[number]
+  plant: CatalogPlant
   imageUrl?: string
   size: number
 }) {
@@ -1261,6 +1262,24 @@ function Garden({
   )
 }
 
+const regionEmoji: Record<Region, string> = { classic: '🌱', asia: '🏯', europe: '🏰', africa: '🦒', america: '🗽', antarctica: '🐧' }
+const regionBanner: Record<Region, string> = {
+  classic: 'linear-gradient(120deg,#2f7d57,#174d38)',
+  asia: 'linear-gradient(120deg,#c4476b,#7a2f4f)',
+  europe: 'linear-gradient(120deg,#3f6e9e,#24415f)',
+  africa: 'linear-gradient(120deg,#d08a2e,#8a4f1a)',
+  america: 'linear-gradient(120deg,#c2552e,#5e7a2e)',
+  antarctica: 'linear-gradient(120deg,#5aa6c9,#2b5f86)',
+}
+const regionGround: Record<Region, string> = {
+  classic: 'linear-gradient(180deg,#eef5ea,#dcebd4)',
+  asia: 'linear-gradient(180deg,#fdf0f3,#e8eedb)',
+  europe: 'linear-gradient(180deg,#eef3f8,#dfe9d6)',
+  africa: 'linear-gradient(180deg,#fbf1dc,#ead7b0)',
+  america: 'linear-gradient(180deg,#f6efe6,#e3e8cf)',
+  antarctica: 'linear-gradient(180deg,#eef7fc,#d5e7f1)',
+}
+
 function Shop({
   onVip,
   isVip,
@@ -1278,7 +1297,7 @@ function Shop({
   onNotify: (message: string) => void
   onNotificationsChanged: () => void
 }) {
-  const [tab, setTab] = useState<'coin' | 'vip'>('coin')
+  const [tab, setTab] = useState<Region | 'vip'>('asia')
   const [pendingId, setPendingId] = useState('')
   const [claiming, setClaiming] = useState(false)
   const [error, setError] = useState('')
@@ -1327,20 +1346,28 @@ function Shop({
             {wallet.dailyRewardClaimed ? 'Đã nhận hôm nay' : claiming ? 'Đang nhận...' : 'Nhận 200 Xu'}
           </button>
         </div>
-        <div className="my-5 grid grid-cols-2 rounded-2xl bg-[#edf1ec] p-1">
-          {[
-            ['coin', 'Bằng Xu'],
-            ['vip', 'Đặc biệt VIP'],
-          ].map(([k, l]) => (
+        <div className="-mx-5 my-5 flex gap-2 overflow-x-auto px-5 pb-1" role="tablist">
+          {([...Object.keys(regionNames), 'vip'] as (Region | 'vip')[]).map((key) => (
             <button
-              key={k}
-              onClick={() => setTab(k as 'coin' | 'vip')}
-              className={`rounded-xl py-2.5 text-xs font-bold ${tab === k ? 'bg-white text-[#174d38] shadow-sm' : 'text-[#7c8981]'}`}
+              key={key}
+              role="tab"
+              aria-selected={tab === key}
+              onClick={() => setTab(key)}
+              className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold transition ${tab === key ? 'bg-[#174d38] text-white' : 'bg-[#edf1ec] text-[#6b7b72]'}`}
             >
-              {l}
+              {key === 'vip' ? '👑 VIP' : `${regionEmoji[key]} ${regionNames[key]}`}
             </button>
           ))}
         </div>
+        {tab !== 'vip' && (
+          <div className="mb-4 rounded-[22px] p-4 text-white" style={{ background: regionBanner[tab] }}>
+            <p className="text-[10px] font-bold uppercase tracking-[.18em] text-white/70">Bộ sưu tập</p>
+            <h3 className="font-serif text-xl">{regionNames[tab]}</h3>
+            <p className="mt-0.5 text-[11px] text-white/75">
+              {plantCatalog.filter((plant) => plant.region === tab).length} loài · {plantCatalog.filter((plant) => plant.region === tab && wallet.ownedPlantIds.includes(plant.id)).length} đã sở hữu
+            </p>
+          </div>
+        )}
         {tab === 'vip' && (
           <div className="relative mb-4 overflow-hidden rounded-[24px] bg-[#173f31] p-5 text-white">
             <div className="relative z-10 max-w-[220px]">
@@ -1368,17 +1395,17 @@ function Shop({
         )}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {plantCatalog
-            .filter((plant) => (tab === 'vip' ? plant.vip : !plant.vip))
+            .filter((plant) => plant.region === tab)
             .map((plant) => {
               const owned = wallet.ownedPlantIds.includes(plant.id) || (plant.vip && isVip)
               return (
-              <article key={plant.id} className="rounded-[23px] border border-[#e4eae3] bg-white p-3">
-                <div className="relative grid h-28 place-items-center rounded-[17px] bg-[#f1f4ee]">
+              <article key={plant.id} className="relative rounded-[23px] border border-[#e4eae3] bg-white p-3">
+                <div className="relative grid h-32 place-items-center rounded-[17px]" style={{ background: plant.region === 'vip' ? 'linear-gradient(180deg,#2a3c5c,#173f31)' : regionGround[plant.region] }}>
                   <PlantArtwork
                     key={`${plant.id}:${plantImages[plant.id] ?? ''}`}
                     plant={plant}
                     imageUrl={plantImages[plant.id]}
-                    size={90}
+                    size={110}
                   />
                   {plant.vip && !isVip && (
                     <span className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-full bg-white/90 text-[#a3762e]">
@@ -1386,7 +1413,11 @@ function Shop({
                     </span>
                   )}
                 </div>
-                <h3 className="mt-3 text-sm font-bold text-[#214b39]">{plant.name}</h3>
+                {plant.rare && !plant.vip && (
+                  <span className="absolute left-2 top-2 rounded-full bg-[#f7e8c6] px-2 py-0.5 text-[8px] font-bold text-[#9a6b25]">HIẾM</span>
+                )}
+                <h3 className="mt-3 text-sm font-bold leading-tight text-[#214b39]">{plant.name}</h3>
+                <p className="mt-0.5 line-clamp-2 min-h-[26px] text-[10px] leading-[13px] text-[#8a968f]">{plant.note}</p>
                 <button
                   disabled={pendingId === plant.id || owned}
                   onClick={() =>
@@ -2419,17 +2450,25 @@ export default function FocustApp() {
     rarePlant: string | null
   } | null>(null)
   const [tierUp, setTierUp] = useState<string | null>(null)
-  const [history, setHistory] = useState<HistoryView>({ sessions: [], claims: { badges: [], quests: {}, weekly: [] }, freezes: 0 })
+  const [history, setHistoryState] = useState<HistoryView>(readHistoryCache)
+  const setHistory = useCallback((next: HistoryView | ((current: HistoryView) => HistoryView)) => {
+    setHistoryState((current) => {
+      const value = typeof next === 'function' ? next(current) : next
+      localStorage.setItem(HISTORY_CACHE, JSON.stringify(value))
+      return value
+    })
+  }, [])
   const [forestTab, setForestTab] = useState<'forest' | 'collection' | 'shop'>('forest')
   const [statsTab, setStatsTab] = useState<'stats' | 'badges' | 'ranking'>('stats')
   const prefs = usePrefs()
   const refreshHistory = useCallback(async () => {
     try {
-      setHistory(await getHistory())
+      const remote = await getHistory()
+      setHistory((current) => mergeHistory(remote, current))
     } catch {
-      // Máy chủ chưa cập nhật hoặc mất mạng: giữ lịch sử đang có.
+      // Máy chủ chưa cập nhật hoặc mất mạng: giữ lịch sử đang có trên máy.
     }
-  }, [])
+  }, [setHistory])
   const [activeGarden, setActiveGardenState] = useState<ActiveGarden>(() => {
     try {
       return JSON.parse(localStorage.getItem('focust-active-garden') ?? 'null') as ActiveGarden
@@ -2579,7 +2618,7 @@ export default function FocustApp() {
     const loadPlantImages = async () => {
       try {
         const entries = await Promise.all(
-          plantCatalog.map(async (plant) => {
+          plantCatalog.filter((plant) => imagePlantIds.includes(plant.id)).map(async (plant) => {
             const { data, error } = await supabase.storage
               .from('focust-plant-images')
               .list(plant.id, { limit: 100, sortBy: { column: 'updated_at', order: 'desc' } })
@@ -2639,7 +2678,9 @@ export default function FocustApp() {
         setRanking(result.ranking)
         setWallet(result.wallet)
         setFocusProgress(normalizeFocusProgress(result.focusProgress))
-        if (result.session) setHistory((current) => ({ ...current, sessions: [...current.sessions, result.session] }))
+        // Cây vào khu rừng ngay; máy chủ cũ chưa trả phiên thì tạo bản ghi trên máy.
+        const session = result.session ?? localSession({ minutes, taskId, plantId }, tasks, 'done')
+        setHistory((current) => ({ ...current, sessions: [...current.sessions, session] }))
         void refreshNotifications()
         setFireworks(true)
         if (result.newTier) setTierUp(result.newTier)
@@ -2657,6 +2698,7 @@ export default function FocustApp() {
         // Mất mạng: lưu tạm trên máy, có mạng lại thì tự gửi.
         if (!navigator.onLine || error instanceof TypeError) {
           queuePendingSession({ minutes, taskId, plantId, gardenId: activeGarden?.id ?? null })
+          setHistory((current) => ({ ...current, sessions: [...current.sessions, localSession({ minutes, taskId, plantId }, tasks, 'done')] }))
           setFireworks(true)
           setNotice('Không có mạng: phiên học đã lưu tạm và sẽ tự đồng bộ khi có mạng lại.')
           return
@@ -2664,16 +2706,18 @@ export default function FocustApp() {
         setNotice(error instanceof Error ? error.message : 'Chưa thể lưu phiên học.')
       }
     },
-    [activeGarden?.id, refreshNotifications],
+    [activeGarden?.id, refreshNotifications, setHistory, tasks],
   )
   const failSession = useCallback(async (input: SessionResult & { reason: string }) => {
+    let session: SessionRecord
     try {
-      const { session } = await recordFailedSession(input)
-      setHistory((current) => ({ ...current, sessions: [...current.sessions, session] }))
+      session = (await recordFailedSession(input)).session
     } catch {
-      // Ghi nhận cây héo chỉ để thống kê, lỗi mạng thì bỏ qua.
+      // Máy chủ chưa cập nhật hoặc mất mạng: cây héo vẫn hiện trong khu rừng trên máy này.
+      session = { ...localSession(input, tasks, 'failed'), reason: input.reason }
     }
-  }, [])
+    setHistory((current) => ({ ...current, sessions: [...current.sessions, session] }))
+  }, [setHistory, tasks])
   const markRead = useCallback(async (id: string) => {
     try {
       setNotifications(await markNotificationRead(id))

@@ -163,6 +163,11 @@ export default function TimerCard({
   const [remaining, setRemaining] = useState(saved?.remaining ?? phaseSeconds)
   const endsAtRef = useRef(saved?.endsAt ?? 0)
   const [wilted, setWilted] = useState(false)
+  const [wiltedStage, setWiltedStage] = useState<0 | 1 | 2>(0)
+  // Phiên vừa bỏ cuộc, chờ người dùng chọn lý do rồi mới ghi nhận.
+  const pendingFail = useRef<{ minutes: number; taskId: string; plantId: string | null } | null>(null)
+  const [waterKey, setWaterKey] = useState(0)
+  const lastWaterStep = useRef(-1)
   const [message, setMessage] = useState('')
   const [sheet, setSheet] = useState<'' | 'plant' | 'subject' | 'settings' | 'sound' | 'giveup' | 'schedule' | 'custom'>('')
   const [fullscreen, setFullscreen] = useState(false)
@@ -266,6 +271,7 @@ export default function TimerCard({
       void check
         .then((appName) => {
           if (appName) {
+            setWiltedStage(stageAt(fullSeconds - left))
             setStatus('idle')
             setWilted(true)
             setRemaining(fullSeconds)
@@ -386,9 +392,10 @@ export default function TimerCard({
     setStatus('idle')
     setMessage('')
   }
-  const confirmGiveUp = (reason: string) => {
-    const elapsedMinutes = Math.floor((fullSeconds - remaining) / 60)
-    setSheet('')
+  // Bỏ cuộc: cây héo ngay ở đúng giai đoạn đang lớn, sau đó mới hỏi lý do (không bắt buộc).
+  const giveUp = () => {
+    pendingFail.current = { minutes: Math.floor((fullSeconds - remaining) / 60), taskId, plantId: plantId || null }
+    setWiltedStage(plantStage)
     setStatus('idle')
     setRemaining(fullSeconds)
     setWilted(true)
@@ -396,7 +403,12 @@ export default function TimerCard({
     setFullscreen(false)
     setMessage('Bạn đã bỏ cuộc, cây đã héo. Bắt đầu lại khi sẵn sàng nhé.')
     stopMonitor(HOLO_IDLE)
-    onSessionFailed({ minutes: elapsedMinutes, taskId, plantId: plantId || null, reason })
+    setSheet('giveup')
+  }
+  const recordGiveUp = (reason: string) => {
+    setSheet('')
+    if (pendingFail.current) onSessionFailed({ ...pendingFail.current, reason })
+    pendingFail.current = null
   }
 
   const elapsed = fullSeconds - remaining
@@ -404,6 +416,17 @@ export default function TimerCard({
   const focusLength = mode === 'stopwatch' ? (task?.durationMinutes ?? 45) * 60 : fullSeconds
   const progress = inFocus ? (status === 'done' ? 1 : Math.min(1, elapsed / focusLength)) : elapsed / fullSeconds
   const plantStage: 0 | 1 | 2 = status === 'done' || progress >= 1 ? 2 : progress >= 0.5 ? 1 : 0
+  function stageAt(elapsedSeconds: number): 0 | 1 | 2 {
+    const fraction = elapsedSeconds / focusLength
+    return fraction >= 1 ? 2 : fraction >= 0.5 ? 1 : 0
+  }
+
+  // Tưới cây mỗi khi phiên đi thêm 10%.
+  const waterStep = running && inFocus ? Math.floor(progress * 10) : -1
+  useEffect(() => {
+    if (waterStep > lastWaterStep.current && lastWaterStep.current >= 0 && waterStep < 10) setWaterKey((key) => key + 1)
+    lastWaterStep.current = waterStep
+  }, [waterStep])
 
   const ringRef = useRef<HTMLDivElement>(null)
   // Vòng tiến độ vẽ theo giờ thực mỗi khung hình nên chạy mượt.
@@ -449,12 +472,15 @@ export default function TimerCard({
       long={shown >= 3600}
       big={fullscreen}
       plant={
-        <PlantSvg
-          plantId={plantId}
-          stage={inFocus ? plantStage : 2}
-          wilted={wilted}
-          size={fullscreen ? 170 : 104}
-        />
+        <span className="relative inline-block">
+          <PlantSvg
+            plantId={plantId}
+            stage={wilted ? wiltedStage : inFocus ? plantStage : 2}
+            wilted={wilted}
+            size={fullscreen ? 170 : 104}
+          />
+          {waterKey > 0 && running && <WaterBurst key={waterKey} percent={waterStep * 10} />}
+        </span>
       }
     />
   )
@@ -587,11 +613,15 @@ export default function TimerCard({
                   Hoàn thành ({Math.floor(elapsed / 60)}′)
                 </button>
               ) : (
-                <span className="grid place-items-center rounded-xl bg-white/5 py-2.5 text-[11px] text-white/55">
-                  {prefs.limitPauses ? `Còn ${MAX_PAUSES - pausesUsed} lần tạm dừng` : 'Giữ vững nhé!'}
+                <span className="grid place-items-center rounded-xl bg-white/5 px-2 py-2.5 text-center text-[11px] leading-4 text-white/60">
+                  {status === 'paused'
+                    ? 'Đang tạm dừng, cây vẫn được giữ'
+                    : prefs.limitPauses
+                      ? `Có việc gấp? Còn ${MAX_PAUSES - pausesUsed} lần tạm dừng`
+                      : 'Có việc gấp? Bấm Tạm dừng'}
                 </span>
               )}
-              <button onClick={() => setSheet('giveup')} className="rounded-xl bg-white/5 py-2.5 text-xs font-semibold text-white/70 hover:text-white">
+              <button onClick={giveUp} className="rounded-xl bg-white/5 py-2.5 text-xs font-semibold text-white/70 hover:text-white">
                 Bỏ cuộc
               </button>
             </div>
@@ -677,21 +707,48 @@ export default function TimerCard({
         </Sheet>
       )}
       {sheet === 'giveup' && (
-        <Sheet title="Bỏ cuộc phiên này?" onClose={() => setSheet('')}>
-          <p className="mb-3 text-sm text-[#5d6f64]">Cây sẽ héo và bạn không nhận được Xu. Vì sao bạn muốn dừng?</p>
+        <Sheet title="Cây đã héo 🥀" onClose={() => recordGiveUp('Không ghi lý do')}>
+          <p className="mb-3 text-sm text-[#5d6f64]">Lần sau dùng nút Tạm dừng khi có việc gấp để giữ cây nhé. Vì sao bạn dừng? (để thống kê, có thể bỏ qua)</p>
           <div className="grid grid-cols-2 gap-2">
             {giveUpReasons.map((reason) => (
-              <button key={reason} onClick={() => confirmGiveUp(reason)} className="rounded-2xl bg-white px-3 py-3 text-left text-sm font-semibold text-[#173e2f] shadow-sm hover:bg-[#fff0ed]">
+              <button key={reason} onClick={() => recordGiveUp(reason)} className="rounded-2xl bg-white px-3 py-3 text-left text-sm font-semibold text-[#173e2f] shadow-sm hover:bg-[#fff0ed]">
                 {reason}
               </button>
             ))}
           </div>
-          <button onClick={() => setSheet('')} className={`${btnPrimary} mt-4 w-full`}>
-            Thôi, mình học tiếp
+          <button onClick={() => recordGiveUp('Không ghi lý do')} className={`${btnPrimary} mt-4 w-full`}>
+            Bỏ qua
           </button>
         </Sheet>
       )}
     </section>
+  )
+}
+
+function WaterBurst({ percent }: { percent: number }) {
+  return (
+    <span className="water-burst pointer-events-none absolute inset-0" aria-hidden="true">
+      <svg viewBox="0 0 120 120" className="h-full w-full overflow-visible">
+        <g className="water-can">
+          <path d="M80 14 h18 a3 3 0 0 1 3 3 v14 a3 3 0 0 1 -3 3 h-18 a3 3 0 0 1 -3 -3 v-14 a3 3 0 0 1 3 -3Z" fill="#7fc3e8" stroke="#3f8fbf" strokeWidth="1.2" />
+          <path d="M77 22 L62 14 L60 17 L76 28Z" fill="#7fc3e8" stroke="#3f8fbf" strokeWidth="1.2" />
+          <path d="M101 18 q8 6 0 13" stroke="#3f8fbf" strokeWidth="2.2" fill="none" />
+          <ellipse cx="60.5" cy="15.5" rx="2.6" ry="1.6" fill="#3f8fbf" />
+        </g>
+        {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+          <path
+            key={i}
+            className="water-drop"
+            style={{ animationDelay: `${0.45 + i * 0.16}s` }}
+            d={`M${52 + (i % 4) * 3} 22 q-2 3 0 4 q2 -1 0 -4Z`}
+            fill="#9fd8f5"
+          />
+        ))}
+      </svg>
+      <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#1f6a95]/80 px-2 py-0.5 text-[10px] font-bold text-white">
+        💧 {percent}%
+      </span>
+    </span>
   )
 }
 

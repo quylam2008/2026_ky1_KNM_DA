@@ -5,6 +5,7 @@ import { logger } from 'npm:hono/logger'
 import * as kv from './kv_store.ts'
 import * as social from './social.ts'
 import * as rules from './rules.ts'
+import { shopPlants } from './shop.ts'
 
 type Group = 'red' | 'yellow' | 'green'
 type Profile = {
@@ -58,11 +59,6 @@ const tiers = [
   { name: 'Vua chúa', minMinutes: 730 * 60 },
 ] as const
 
-const shopPlants = [
-  { id: 'morning_sprout', name: 'Mầm ban mai', price: 250 },
-  { id: 'green_pine', name: 'Tùng xanh', price: 480 },
-  { id: 'silver_leaf', name: 'Lá bạc', price: 700 },
-] as const
 const vipPlantIds = ['night_sakura', 'golden_ancient', 'aurora_forest'] as const
 const hasVipPlantAccess = (isVip: boolean | undefined, plantId: string) =>
   isVip === true && vipPlantIds.some((vipPlantId) => vipPlantId === plantId)
@@ -1009,9 +1005,10 @@ app.post(`${prefix}/shop/purchase`, async (c) => {
   const plant = shopPlants.find((item) => item.id === body.plantId)
   if (!plant) return c.json({ error: 'Cây không hợp lệ.' }, 400)
 
-  const { data, error } = await adminClient().rpc('focust_purchase_plant', {
+  const { data, error } = await adminClient().rpc('focust_purchase_plant_priced', {
     p_user_id: auth.user.id,
     p_plant_id: plant.id,
+    p_price: plant.price,
   })
   if (error) throw error
   if (!data?.ok) {

@@ -1,11 +1,18 @@
-export const plantCatalog = [
-  { id: 'morning_sprout', name: 'Mầm ban mai', price: 250, variant: 1, vip: false, rare: false },
-  { id: 'green_pine', name: 'Tùng xanh', price: 480, variant: 0, vip: false, rare: false },
-  { id: 'silver_leaf', name: 'Lá bạc', price: 700, variant: 2, vip: false, rare: false },
-  { id: 'night_sakura', name: 'Sakura đêm', price: 0, variant: 3, vip: true, rare: true },
-  { id: 'golden_ancient', name: 'Cổ thụ vàng', price: 0, variant: 1, vip: true, rare: true },
-  { id: 'aurora_forest', name: 'Rừng cực quang', price: 0, variant: 2, vip: true, rare: true },
-] as const
+import { regionNames, shopPlants, type Region } from '../supabase/functions/make-server-23149b0b/shop'
+
+export { regionNames, type Region }
+
+export type CatalogPlant = { id: string; name: string; price: number; vip: boolean; rare: boolean; region: Region | 'vip'; note: string }
+
+export const plantCatalog: CatalogPlant[] = [
+  ...shopPlants.map((plant) => ({ ...plant, vip: false, rare: plant.price >= 3000 })),
+  { id: 'night_sakura', name: 'Sakura đêm', price: 0, vip: true, rare: true, region: 'vip', note: 'Hoa phát sáng trong đêm' },
+  { id: 'golden_ancient', name: 'Cổ thụ vàng', price: 0, vip: true, rare: true, region: 'vip', note: 'Lá vàng óng ả' },
+  { id: 'aurora_forest', name: 'Rừng cực quang', price: 0, vip: true, rare: true, region: 'vip', note: 'Ánh xanh tím cực quang' },
+]
+
+// Cây có ảnh tải lên Supabase Storage (bộ cây đầu tiên); cây mới vẽ bằng SVG.
+export const imagePlantIds = ['morning_sprout', 'green_pine', 'silver_leaf', 'night_sakura', 'golden_ancient', 'aurora_forest']
 
 // Cây mở khóa theo cấp bậc (kiểm tra lại trên máy chủ khi trồng).
 export const tierPlants = [

@@ -1,10 +1,12 @@
 import { useId, type ReactNode } from 'react'
 
 // 5 loài cây, mỗi loài 3 giai đoạn: 0 = mầm, 1 = cây non, 2 = trưởng thành.
-export type Species = 'oak' | 'pine' | 'birch' | 'sakura' | 'maple' | 'cactus' | 'bamboo' | 'bonsai' | 'willow' | 'coconut' | 'lotus' | 'crown'
+export type Species =
+  | 'oak' | 'pine' | 'birch' | 'sakura' | 'maple' | 'cactus' | 'bamboo' | 'bonsai' | 'willow' | 'coconut' | 'lotus' | 'crown'
+  | 'ginkgo' | 'banyan' | 'wisteria' | 'olive' | 'cypress' | 'apple' | 'acacia' | 'baobab' | 'dragon' | 'sequoia' | 'moss' | 'crystal'
 export type PlantStage = 0 | 1 | 2
 
-type Palette = { leaf: [string, string, string]; trunk: string; extra: string }
+type Palette = { leaf: [string, string, string]; trunk: string; extra: string; snow?: boolean }
 
 const palettes: Record<Species, Palette> = {
   oak: { leaf: ['#2f7a45', '#4f9d55', '#8cc66b'], trunk: '#6b4a2f', extra: '#b5d98a' },
@@ -19,6 +21,18 @@ const palettes: Record<Species, Palette> = {
   coconut: { leaf: ['#2f7d3c', '#4fa152', '#9ad07a'], trunk: '#9b7246', extra: '#6b4a2a' },
   lotus: { leaf: ['#e77da5', '#f4a8c4', '#fde3ee'], trunk: '#3f8a5c', extra: '#ffd56b' },
   crown: { leaf: ['#b8862b', '#e2b84a', '#fff0a8'], trunk: '#4a3524', extra: '#9be8ff' },
+  ginkgo: { leaf: ['#c48a14', '#e6b52c', '#f8dc6a'], trunk: '#6b5038', extra: '#fff3b0' },
+  banyan: { leaf: ['#25603a', '#3b8048', '#6fae62'], trunk: '#7a5d44', extra: '#8f735a' },
+  wisteria: { leaf: ['#7a55b8', '#a07fd8', '#d4c0f4'], trunk: '#6a5040', extra: '#5e9a4c' },
+  olive: { leaf: ['#5d7a52', '#86a07a', '#bccbb0'], trunk: '#7d6a55', extra: '#3e3a2e' },
+  cypress: { leaf: ['#1f4f33', '#2f6b45', '#5b9468'], trunk: '#5a4030', extra: '#86b88f' },
+  apple: { leaf: ['#3a7d3c', '#5a9e48', '#95c76c'], trunk: '#6b4a2f', extra: '#d8352a' },
+  acacia: { leaf: ['#5f7d2c', '#86a33c', '#b9c96a'], trunk: '#6e5236', extra: '#e8d48a' },
+  baobab: { leaf: ['#4f7a34', '#74a04a', '#a8c97a'], trunk: '#a8876a', extra: '#c9ad8f' },
+  dragon: { leaf: ['#1f5a3a', '#2f7a4c', '#5aa46c'], trunk: '#b9a48c', extra: '#a52a2a' },
+  sequoia: { leaf: ['#235a34', '#367a45', '#64a266'], trunk: '#8e4a2c', extra: '#b86a42' },
+  moss: { leaf: ['#3f7a3a', '#5f9e4a', '#9ccc6a'], trunk: '#8a7a6a', extra: '#c8443a', snow: true },
+  crystal: { leaf: ['#5fb4e0', '#9ad8f4', '#e4f7ff'], trunk: '#7fa8c8', extra: '#ffffff' },
 }
 
 // Cây đổi màu theo mùa: thu lá vàng đỏ, đông có tuyết, Tết hoa đỏ.
@@ -44,6 +58,27 @@ const plantSpecies: Record<string, { species: Species; palette?: Palette }> = {
   island_coconut: { species: 'coconut' },
   pond_lotus: { species: 'lotus' },
   focust_crown: { species: 'crown' },
+  asia_sakura: { species: 'sakura' },
+  asia_ginkgo: { species: 'ginkgo' },
+  asia_banyan: { species: 'banyan' },
+  asia_redmaple: { species: 'maple', palette: { leaf: ['#7f1616', '#b82a26', '#e4564a'], trunk: '#4a2e22', extra: '#ff8f70' } },
+  asia_wisteria: { species: 'wisteria' },
+  europe_oak: { species: 'oak', palette: { leaf: ['#285f36', '#3d8044', '#7aae58'], trunk: '#5e4129', extra: '#b5d98a' } },
+  europe_olive: { species: 'olive' },
+  europe_cypress: { species: 'cypress' },
+  europe_apple: { species: 'apple' },
+  europe_spruce: { species: 'pine', palette: { leaf: ['#1d5340', '#2a6d52', '#4f957a'], trunk: '#5a3e2a', extra: '#ffffff', snow: true } },
+  africa_acacia: { species: 'acacia' },
+  africa_date: { species: 'coconut', palette: { leaf: ['#4f7a3a', '#6e9a4a', '#a3c27a'], trunk: '#a07a4e', extra: '#e0802a' } },
+  africa_baobab: { species: 'baobab' },
+  africa_dragon: { species: 'dragon' },
+  america_sugarmaple: { species: 'maple', palette: { leaf: ['#c0461a', '#e8822a', '#f6c444'], trunk: '#5e3b26', extra: '#ffd36b' } },
+  america_saguaro: { species: 'cactus', palette: { leaf: ['#3a7350', '#559a68', '#93c99a'], trunk: '#d2a56c', extra: '#fff1f5' } },
+  america_jacaranda: { species: 'sakura', palette: { leaf: ['#6847b4', '#9675d6', '#c9b5f2'], trunk: '#4f3c30', extra: '#f3edff' } },
+  america_sequoia: { species: 'sequoia' },
+  antarctic_moss: { species: 'moss' },
+  antarctic_icepine: { species: 'pine', palette: { leaf: ['#2a6782', '#4593b0', '#9ed6ec'], trunk: '#4f5e6e', extra: '#ffffff', snow: true } },
+  antarctic_crystal: { species: 'crystal' },
   aurora_forest: {
     species: 'pine',
     palette: { leaf: ['#1d4e6b', '#2f8f8a', '#7fd6b4'], trunk: '#3d3550', extra: '#b7a4ff' },
@@ -63,6 +98,18 @@ export const speciesNames: Record<Species, string> = {
   coconut: 'Dừa',
   lotus: 'Sen',
   crown: 'Vương miện Focust',
+  ginkgo: 'Bạch quả',
+  banyan: 'Cây đa',
+  wisteria: 'Tử đằng',
+  olive: 'Ô liu',
+  cypress: 'Bách',
+  apple: 'Táo',
+  acacia: 'Keo dù',
+  baobab: 'Bao báp',
+  dragon: 'Huyết rồng',
+  sequoia: 'Cự sam',
+  moss: 'Rêu',
+  crystal: 'Cây pha lê',
 }
 
 export function speciesOf(plantId?: string | null) {
@@ -70,8 +117,26 @@ export function speciesOf(plantId?: string | null) {
   return { species: entry.species, palette: seasonal(entry.species, entry.palette ?? palettes[entry.species]) }
 }
 
+// Khối lá: thêm mảng sáng phía trên-trái và bóng phía dưới để có chiều sâu.
 const blob = (cx: number, cy: number, r: number, fill: string, key?: string | number) => (
-  <circle key={key ?? `${cx}-${cy}-${r}`} cx={cx} cy={cy} r={r} fill={fill} />
+  <g key={key ?? `${cx}-${cy}-${r}`}>
+    <circle cx={cx} cy={cy} r={r} fill={fill} />
+    {r >= 7 && <path d={`M${cx - r * 0.86} ${cy + r * 0.35} A${r} ${r} 0 0 0 ${cx + r * 0.86} ${cy + r * 0.35} A${r * 1.15} ${r * 0.8} 0 0 1 ${cx - r * 0.86} ${cy + r * 0.35}Z`} fill="#0b2a14" opacity=".13" />}
+    {r >= 7 && <circle cx={cx - r * 0.3} cy={cy - r * 0.32} r={r * 0.45} fill="#fff" opacity=".1" />}
+  </g>
+)
+
+// Rải điểm đều trong hình elip (kiểu hoa hướng dương), dùng cho tán lá dày mà vẫn cố định giữa các lần vẽ.
+const scatter = (n: number, cx: number, cy: number, rx: number, ry: number) =>
+  Array.from({ length: n }, (_, i) => {
+    const r = Math.sqrt((i + 0.5) / n)
+    const a = i * 2.39996
+    return [cx + rx * r * Math.cos(a), cy + ry * r * Math.sin(a), i] as const
+  })
+
+// Vân vỏ cây: vài nét sẫm dọc thân.
+const bark = (x: number, top: number, bottom: number, color = '#2b1c12') => (
+  <path d={`M${x - 2} ${bottom - 2} C${x - 3} ${(top + bottom) / 2} ${x - 1} ${top + 8} ${x - 2} ${top + 2} M${x + 2.5} ${bottom - 6} C${x + 1.5} ${(top + bottom) / 2 + 4} ${x + 3} ${top + 14} ${x + 1.5} ${top + 8}`} stroke={color} strokeWidth=".9" fill="none" opacity=".35" strokeLinecap="round" />
 )
 
 function Sprout({ p, id, bud }: { p: Palette; id: string; bud?: string }) {
@@ -105,6 +170,7 @@ function Oak({ stage, p, id }: { stage: PlantStage; p: Palette; id: string }) {
   return (
     <g>
       <path d="M52 108 C55 100 55 84 56 66 L64 66 C65 84 65 100 68 108Z" fill={`url(#${id}-trunk)`} />
+      {bark(60, 66, 108)}
       <path d="M57 86 C50 80 42 78 36 72 M63 80 C70 74 78 72 84 66 M59 74 L52 60" stroke={p.trunk} strokeWidth="3" strokeLinecap="round" fill="none" />
       <g className="plant-sway">
         {[
@@ -162,6 +228,14 @@ function Pine({ stage, p, id }: { stage: PlantStage; p: Palette; id: string }) {
         {[[48, 88], [74, 72], [52, 56], [66, 40]].map(([x, y], i) => (
           <circle key={i} cx={x} cy={y} r="1.6" fill={p.extra} opacity=".8" />
         ))}
+        {p.snow &&
+          [[98, 34, 26], [80, 28, 24], [62, 22, 22], [46, 16, 20], [30, 10, 18]].map(([y, w, h], i) => (
+            <g key={`s${i}`} fill="#fff" opacity=".92">
+              <path d={`M60 ${y - h} L${60 + w * 0.32} ${y - h * 0.55} Q60 ${y - h * 0.62} ${60 - w * 0.32} ${y - h * 0.55}Z`} />
+              <ellipse cx={60 - w * 0.75} cy={y - 1} rx={w * 0.2} ry="1.3" />
+              <ellipse cx={60 + w * 0.7} cy={y - 1} rx={w * 0.18} ry="1.2" />
+            </g>
+          ))}
       </g>
     </g>
   )
@@ -271,6 +345,7 @@ function Maple({ stage, p, id }: { stage: PlantStage; p: Palette; id: string }) 
   return (
     <g>
       <path d="M53 108 C56 98 56 84 57 66 L63 66 C64 84 64 98 67 108Z" fill={`url(#${id}-trunk)`} />
+      {bark(60, 66, 108)}
       <path d="M58 80 L42 66 M62 74 L80 60" stroke={p.trunk} strokeWidth="3" strokeLinecap="round" />
       <g className="plant-sway">
         {[
@@ -464,6 +539,310 @@ function Crown({ stage, p, id }: { stage: PlantStage; p: Palette; id: string }) 
   )
 }
 
+
+function Ginkgo({ stage, p, id }: { stage: PlantStage; p: Palette; id: string }) {
+  const fan = (x: number, y: number, s: number, c: string, rot: number, key: number) => (
+    <path key={key} transform={`translate(${x} ${y}) rotate(${rot}) scale(${s})`} d="M0 2 L-6.5 -6 Q-3 -10 0 -8.5 Q3 -10 6.5 -6 Z" fill={c} />
+  )
+  if (stage === 0)
+    return (
+      <g>
+        <path d="M60 108 L60 90" stroke={p.trunk} strokeWidth="2.4" strokeLinecap="round" />
+        <g className="plant-sway">{fan(60, 88, 1.3, p.leaf[1], 0, 1)}{fan(54, 94, 0.9, p.leaf[2], -40, 2)}{fan(66, 94, 0.9, p.leaf[0], 40, 3)}</g>
+      </g>
+    )
+  const big = stage === 2
+  const top = big ? 18 : 50
+  return (
+    <g>
+      <path d={`M57 108 L58.5 ${top + 16} L61.5 ${top + 16} L63 108Z`} fill={`url(#${id}-trunk)`} />
+      {big && <path d="M59.5 80 L46 66 M60.5 70 L74 56 M60 56 L50 44" stroke={p.trunk} strokeWidth="2.2" strokeLinecap="round" />}
+      <g className="plant-sway">
+        {scatter(big ? 70 : 26, 60, big ? 54 : 70, big ? 30 : 16, big ? 38 : 20).map(([x, y, i]) =>
+          fan(x, y, big ? 1.05 : 0.9, p.leaf[i % 3], ((i * 47) % 70) - 35, i),
+        )}
+      </g>
+      {big && [[40, 92, 0], [80, 96, 1.4], [62, 100, 2.6]].map(([x, y, d], i) => (
+        <g key={`f${i}`} className="plant-petal" style={{ animationDelay: `${d}s` }}>{fan(x, y, 0.6, p.leaf[2], 20, 90 + i)}</g>
+      ))}
+    </g>
+  )
+}
+
+function Banyan({ stage, p, id }: { stage: PlantStage; p: Palette; id: string }) {
+  if (stage === 0) return <Sprout p={p} id={id} />
+  const big = stage === 2
+  const cy = big ? 42 : 64
+  const w = big ? 46 : 24
+  return (
+    <g>
+      <path d={big ? 'M46 108 C52 96 50 80 54 62 L66 62 C70 80 68 96 74 108Z' : 'M55 108 L57 72 L63 72 L65 108Z'} fill={`url(#${id}-trunk)`} />
+      {big && bark(60, 62, 108)}
+      {/* Rễ phụ buông từ tán xuống đất */}
+      {Array.from({ length: big ? 9 : 4 }, (_, i) => {
+        const x = 60 - w * 0.8 + (i * (w * 1.6)) / (big ? 8 : 3)
+        return Math.abs(x - 60) < 8 ? null : (
+          <path key={i} d={`M${x} ${cy + 8} C${x + (i % 2 ? 1.5 : -1.5)} ${cy + 30} ${x} ${cy + 46} ${x + (i % 2 ? 1 : -1)} 108`} stroke={p.extra} strokeWidth={i % 3 ? 1 : 1.8} fill="none" opacity=".85" />
+        )
+      })}
+      <g className="plant-sway">
+        {(big
+          ? [[60, 34, 18, 0], [40, 42, 15, 0], [80, 42, 15, 0], [24, 50, 11, 1], [96, 50, 11, 1], [50, 28, 12, 1], [70, 28, 12, 2], [60, 48, 14, 1], [34, 54, 10, 2], [86, 54, 10, 2]]
+          : [[60, 60, 12, 0], [48, 66, 9, 1], [72, 66, 9, 1], [60, 54, 7, 2]]
+        ).map(([x, y, r, c], i) => blob(x, y, r, p.leaf[c], i))}
+      </g>
+    </g>
+  )
+}
+
+function Wisteria({ stage, p, id }: { stage: PlantStage; p: Palette; id: string }) {
+  const cluster = (x: number, y: number, len: number, c: string, key: number) => (
+    <g key={key}>
+      {Array.from({ length: Math.round(len / 3) }, (_, i) => (
+        <circle key={i} cx={x + Math.sin(i * 1.3) * 1.2} cy={y + i * 3} r={Math.max(1.1, 2.8 - i * 0.22)} fill={c} />
+      ))}
+    </g>
+  )
+  if (stage === 0) return <Sprout p={{ ...p, leaf: [p.extra, p.extra, p.extra] }} id={id} bud={p.leaf[1]} />
+  const big = stage === 2
+  const top = big ? 34 : 62
+  return (
+    <g>
+      <path d={`M56 108 C52 96 66 88 58 ${top + 20} C54 ${top + 10} 62 ${top + 4} 60 ${top}`} stroke={`url(#${id}-trunk)`} strokeWidth={big ? 6 : 4} fill="none" strokeLinecap="round" />
+      <g className="plant-sway">
+        {scatter(big ? 18 : 8, 60, top, big ? 34 : 16, big ? 8 : 5).map(([x, y, i]) => blob(x, y, big ? 7 : 5, i % 2 ? p.extra : '#4c8a3e', `l${i}`))}
+        {scatter(big ? 16 : 7, 60, top + 6, big ? 32 : 15, big ? 4 : 2).map(([x, y, i]) =>
+          cluster(x, y, (big ? 26 : 14) - (i % 4) * 3, p.leaf[i % 3], i),
+        )}
+      </g>
+    </g>
+  )
+}
+
+function Olive({ stage, p, id }: { stage: PlantStage; p: Palette; id: string }) {
+  const leaf = (x: number, y: number, c: string, rot: number, key: number) => (
+    <ellipse key={key} cx={x} cy={y} rx="4.6" ry="1.6" fill={c} transform={`rotate(${rot} ${x} ${y})`} />
+  )
+  if (stage === 0)
+    return (
+      <g>
+        <path d="M60 108 C59 100 61 96 60 90" stroke={p.trunk} strokeWidth="2.4" fill="none" strokeLinecap="round" />
+        <g className="plant-sway">{[[56, 90, -30], [64, 88, 30], [60, 84, 80]].map(([x, y, r], i) => leaf(x, y, p.leaf[i], r, i))}</g>
+      </g>
+    )
+  const big = stage === 2
+  return (
+    <g>
+      <path d={big ? 'M50 108 C58 98 46 86 56 74 C60 68 52 62 58 54 M68 108 C62 96 74 88 64 76 C60 70 68 64 62 56' : 'M57 108 C61 96 55 86 60 72 M62 108 C60 96 66 86 61 74'} stroke={`url(#${id}-trunk)`} strokeWidth={big ? 6 : 3.5} fill="none" strokeLinecap="round" />
+      <g className="plant-sway">
+        {scatter(big ? 90 : 34, 60, big ? 44 : 64, big ? 34 : 17, big ? 20 : 11).map(([x, y, i]) => leaf(x, y, p.leaf[i % 3], ((i * 53) % 120) - 60, i))}
+        {big && scatter(9, 60, 48, 26, 14).map(([x, y, i]) => <circle key={`o${i}`} cx={x + 2} cy={y + 2} r="2" fill={p.extra} />)}
+      </g>
+    </g>
+  )
+}
+
+function Cypress({ stage, p, id }: { stage: PlantStage; p: Palette; id: string }) {
+  if (stage === 0)
+    return (
+      <g className="plant-sway">
+        <path d="M60 108 V96" stroke={p.trunk} strokeWidth="2" />
+        <path d="M60 78 C65 86 65 94 62 98 L58 98 C55 94 55 86 60 78Z" fill={`url(#${id}-leaf)`} />
+      </g>
+    )
+  const top = stage === 1 ? 52 : 10
+  return (
+    <g>
+      <rect x="57.5" y="98" width="5" height="10" rx="1.5" fill={p.trunk} />
+      <g className="plant-sway">
+        <path d={`M60 ${top} C${stage === 1 ? 69 : 73} ${top + 26} ${stage === 1 ? 70 : 75} ${top + 60} 64 100 L56 100 C${stage === 1 ? 50 : 45} ${top + 60} ${stage === 1 ? 51 : 47} ${top + 26} 60 ${top}Z`} fill={p.leaf[0]} />
+        <path d={`M60 ${top + 4} C${stage === 1 ? 66 : 69} ${top + 26} ${stage === 1 ? 66 : 70} ${top + 56} 62 98 L60 98Z`} fill={p.leaf[1]} opacity=".75" />
+        {Array.from({ length: stage === 1 ? 8 : 16 }, (_, i) => {
+          const y = top + 8 + i * ((100 - top - 12) / (stage === 1 ? 8 : 16))
+          const x = 60 + ((i % 3) - 1) * 4
+          return <path key={i} d={`M${x - 3} ${y} q3 -3 6 0`} stroke={p.leaf[2]} strokeWidth="1" fill="none" opacity=".7" />
+        })}
+      </g>
+    </g>
+  )
+}
+
+function Apple({ stage, p, id }: { stage: PlantStage; p: Palette; id: string }) {
+  if (stage === 0) return <Sprout p={p} id={id} />
+  const big = stage === 2
+  const fruit = (x: number, y: number, key: number) => (
+    <g key={key}>
+      <circle cx={x} cy={y} r={big ? 3.4 : 2.6} fill={p.extra} />
+      <circle cx={x - 1} cy={y - 1} r="1" fill="#fff" opacity=".55" />
+      <path d={`M${x} ${y - 3} l1 -2`} stroke="#5a3a20" strokeWidth=".8" />
+    </g>
+  )
+  return (
+    <g>
+      <path d={big ? 'M54 108 C56 98 56 86 57 72 L63 72 C64 86 64 98 66 108Z' : 'M57.5 108 L58.5 76 L61.5 76 L62.5 108Z'} fill={`url(#${id}-trunk)`} />
+      {big && bark(60, 72, 108)}
+      {big && <path d="M58 84 L44 72 M62 80 L76 68" stroke={p.trunk} strokeWidth="2.6" strokeLinecap="round" />}
+      <g className="plant-sway">
+        {(big
+          ? [[60, 48, 22, 0], [40, 58, 15, 0], [80, 58, 15, 0], [48, 40, 13, 1], [72, 40, 13, 1], [60, 64, 13, 1], [60, 32, 10, 2]]
+          : [[60, 64, 14, 0], [49, 70, 9, 1], [71, 70, 9, 1], [60, 56, 8, 2]]
+        ).map(([x, y, r, c], i) => blob(x, y, r, p.leaf[c], i))}
+        {(big ? [[44, 56], [56, 44], [72, 50], [82, 62], [62, 66], [38, 64], [66, 34], [50, 66]] : [[52, 68], [66, 62], [60, 72]]).map(([x, y], i) => fruit(x, y, i))}
+      </g>
+    </g>
+  )
+}
+
+function Acacia({ stage, p, id }: { stage: PlantStage; p: Palette; id: string }) {
+  if (stage === 0)
+    return (
+      <g>
+        <path d="M60 108 L60 92" stroke={p.trunk} strokeWidth="2" strokeLinecap="round" />
+        <g className="plant-sway"><ellipse cx="60" cy="90" rx="10" ry="3.2" fill={p.leaf[1]} /><ellipse cx="60" cy="88" rx="6" ry="2.2" fill={p.leaf[2]} /></g>
+      </g>
+    )
+  const big = stage === 2
+  const cy = big ? 40 : 66
+  return (
+    <g>
+      <path d={big ? `M58 108 C59 90 58 76 54 62 L44 ${cy + 6} M60 80 C64 70 70 62 78 ${cy + 4} M56 70 L62 ${cy + 2}` : `M59 108 L60 ${cy + 6} M60 84 L68 ${cy + 4}`} stroke={`url(#${id}-trunk)`} strokeWidth={big ? 4 : 2.6} fill="none" strokeLinecap="round" />
+      <g className="plant-sway">
+        <ellipse cx="60" cy={cy + 3} rx={big ? 44 : 22} ry={big ? 8 : 5} fill={p.leaf[0]} />
+        <ellipse cx={big ? 54 : 58} cy={cy - 1} rx={big ? 36 : 18} ry={big ? 7 : 4.5} fill={p.leaf[1]} />
+        <ellipse cx={big ? 64 : 62} cy={cy - 5} rx={big ? 24 : 12} ry={big ? 5 : 3} fill={p.leaf[2]} />
+        {big && scatter(22, 60, cy, 40, 6).map(([x, y, i]) => <circle key={i} cx={x} cy={y} r="1.1" fill={p.extra} opacity=".8" />)}
+      </g>
+    </g>
+  )
+}
+
+function Baobab({ stage, p, id }: { stage: PlantStage; p: Palette; id: string }) {
+  if (stage === 0)
+    return (
+      <g>
+        <path d="M56 108 C54 100 58 94 60 90 C62 94 66 100 64 108Z" fill={p.trunk} />
+        <g className="plant-sway">{blob(60, 88, 5, p.leaf[1])}</g>
+      </g>
+    )
+  const big = stage === 2
+  const top = big ? 42 : 72
+  return (
+    <g>
+      <path d={big ? 'M40 108 C34 92 40 70 48 54 L50 46 L70 46 L72 54 C80 70 86 92 80 108Z' : 'M50 108 C46 98 50 84 55 74 L65 74 C70 84 74 98 70 108Z'} fill={`url(#${id}-trunk)`} />
+      {big && <path d="M48 104 C46 90 50 70 54 58 M60 106 V56 M72 104 C74 90 70 70 66 58" stroke="#5a4636" strokeWidth=".9" fill="none" opacity=".3" />}
+      <path d={big ? `M52 ${top + 4} L38 ${top - 10} M56 ${top + 2} L50 ${top - 16} M64 ${top + 2} L70 ${top - 16} M68 ${top + 4} L84 ${top - 8} M60 ${top} V${top - 18}` : `M57 ${top + 2} L50 ${top - 8} M63 ${top + 2} L70 ${top - 8}`} stroke={p.trunk} strokeWidth={big ? 3.4 : 2.4} strokeLinecap="round" />
+      <g className="plant-sway">
+        {(big ? [[38, top - 12, 7], [50, top - 18, 7], [60, top - 20, 8], [70, top - 18, 7], [84, top - 10, 7], [44, top - 4, 5], [76, top - 4, 5]] : [[50, top - 10, 5], [70, top - 10, 5], [60, top - 6, 5]]).map(([x, y, r], i) =>
+          blob(x, y, r, p.leaf[i % 3], i),
+        )}
+      </g>
+    </g>
+  )
+}
+
+function Dragon({ stage, p, id }: { stage: PlantStage; p: Palette; id: string }) {
+  if (stage === 0)
+    return (
+      <g className="plant-sway">
+        <path d="M60 108 V94" stroke={p.trunk} strokeWidth="3" />
+        {[-40, -15, 15, 40].map((a, i) => <path key={i} d="M60 94 L60 80" stroke={p.leaf[i % 3]} strokeWidth="2.6" strokeLinecap="round" transform={`rotate(${a} 60 94)`} />)}
+      </g>
+    )
+  const big = stage === 2
+  const cy = big ? 44 : 70
+  const rx = big ? 42 : 20
+  return (
+    <g>
+      <path d={big ? 'M55 108 L56 84 L65 84 L66 108Z' : 'M57.5 108 L58 88 L62 88 L62.5 108Z'} fill={`url(#${id}-trunk)`} />
+      {Array.from({ length: big ? 7 : 3 }, (_, i) => {
+        const x = 60 - rx * 0.8 + (i * rx * 1.6) / (big ? 6 : 2)
+        return <path key={i} d={`M60 ${big ? 86 : 90} C60 ${cy + 26} ${x} ${cy + 22} ${x} ${cy + 4}`} stroke={p.trunk} strokeWidth={big ? 3 : 2} fill="none" strokeLinecap="round" />
+      })}
+      <g className="plant-sway">
+        <path d={`M${60 - rx} ${cy + 6} C${60 - rx} ${cy - rx * 0.6} ${60 + rx} ${cy - rx * 0.6} ${60 + rx} ${cy + 6} C${60 + rx * 0.5} ${cy + 10} ${60 - rx * 0.5} ${cy + 10} ${60 - rx} ${cy + 6}Z`} fill={p.leaf[0]} />
+        <path d={`M${60 - rx * 0.8} ${cy + 1} C${60 - rx * 0.7} ${cy - rx * 0.45} ${60 + rx * 0.6} ${cy - rx * 0.5} ${60 + rx * 0.75} ${cy}`} stroke={p.leaf[2]} strokeWidth={big ? 3 : 2} fill="none" opacity=".6" strokeLinecap="round" />
+        {scatter(big ? 40 : 14, 60, cy - rx * 0.1, rx * 0.85, rx * 0.28).map(([x, y, i]) => (
+          <path key={i} d={`M${x - 2.5} ${y} l2.5 -3 l2.5 3`} stroke={p.leaf[1]} strokeWidth="1" fill="none" />
+        ))}
+      </g>
+    </g>
+  )
+}
+
+function Sequoia({ stage, p, id }: { stage: PlantStage; p: Palette; id: string }) {
+  if (stage === 0) return <Pine stage={0} p={p} id={id} />
+  const big = stage === 2
+  const top = big ? 6 : 50
+  const clumps = big ? 7 : 3
+  return (
+    <g>
+      <path d={big ? `M50 108 C55 96 56 60 58.5 ${top + 8} L61.5 ${top + 8} C64 60 65 96 70 108Z` : `M55 108 C57 98 58 ${top + 20} 59 ${top + 6} L61 ${top + 6} C62 ${top + 20} 63 98 65 108Z`} fill={p.trunk} />
+      <path d={big ? 'M56 104 C57 80 58 50 59.5 20 M64 104 C63 80 62 50 60.5 20' : 'M58.5 104 L59.5 64'} stroke="#5a2a18" strokeWidth=".8" fill="none" opacity=".45" />
+      <g className="plant-sway">
+        {Array.from({ length: clumps }, (_, i) => {
+          const y = top + 8 + i * ((big ? 66 : 34) / clumps)
+          const w = (big ? 8 : 6) + i * (big ? 3.2 : 3.5)
+          return (
+            <g key={i}>
+              <ellipse cx={60 - w * 0.35} cy={y + 2} rx={w * 0.7} ry={big ? 5.5 : 4.5} fill={p.leaf[0]} />
+              <ellipse cx={60 + w * 0.35} cy={y} rx={w * 0.7} ry={big ? 5 : 4} fill={p.leaf[1]} />
+              <ellipse cx={60 + (i % 2 ? -1 : 1) * w * 0.2} cy={y - 2.5} rx={w * 0.45} ry={big ? 3 : 2.4} fill={p.leaf[2]} />
+            </g>
+          )
+        })}
+      </g>
+    </g>
+  )
+}
+
+function Moss({ stage, p }: { stage: PlantStage; p: Palette; id: string }) {
+  const n = [5, 9, 14][stage]
+  const w = [10, 18, 28][stage]
+  return (
+    <g>
+      <ellipse cx="60" cy="106" rx={w + 8} ry="4" fill="#e9f3f8" />
+      {scatter(n, 60, 101, w, 4).map(([x, y, i]) => (
+        <ellipse key={i} cx={x} cy={y} rx={4 + (i % 3)} ry={3 + (i % 2)} fill={p.leaf[i % 3]} />
+      ))}
+      <g className="plant-sway">
+        {stage > 0 &&
+          scatter(stage === 2 ? 9 : 4, 60, 98, w * 0.8, 2).map(([x, , i]) => (
+            <g key={`s${i}`}>
+              <path d={`M${x} 100 q${i % 2 ? 2 : -2} -8 0 ${-12 - (i % 3) * 3}`} stroke="#8a6a3a" strokeWidth=".8" fill="none" />
+              <ellipse cx={x} cy={88 - (i % 3) * 3} rx="1.1" ry="2" fill={p.extra} />
+            </g>
+          ))}
+      </g>
+      {[[60 - w * 0.6, 99], [60 + w * 0.4, 97]].map(([x, y], i) => (
+        <ellipse key={`n${i}`} cx={x} cy={y} rx="3" ry="1.3" fill="#fff" opacity=".9" />
+      ))}
+    </g>
+  )
+}
+
+function Crystal({ stage, p, id }: { stage: PlantStage; p: Palette; id: string }) {
+  const shard = (x: number, y: number, h: number, rot: number, c: string, key: number) => (
+    <path key={key} d={`M${x} ${y} l${h * 0.22} ${-h * 0.55} l${-h * 0.22} ${-h * 0.45} l${-h * 0.22} ${h * 0.45}Z`} fill={c} opacity=".9" stroke="#fff" strokeWidth=".5" transform={`rotate(${rot} ${x} ${y})`} />
+  )
+  if (stage === 0)
+    return <g className="plant-sway">{shard(60, 106, 18, 0, p.leaf[1], 1)}{shard(56, 106, 10, -25, p.leaf[2], 2)}{shard(64, 106, 10, 25, p.leaf[0], 3)}</g>
+  const big = stage === 2
+  return (
+    <g>
+      <path d={big ? 'M56 108 L58 50 L62 50 L64 108Z' : 'M58 108 L59 76 L61 76 L62 108Z'} fill={`url(#${id}-leaf)`} opacity=".85" />
+      <g className="plant-sway">
+        {(big
+          ? [[60, 52, 34, 0], [56, 70, 26, -45], [64, 66, 26, 45], [58, 86, 20, -70], [62, 84, 20, 70], [52, 58, 18, -25], [68, 56, 18, 25], [60, 40, 16, 0]]
+          : [[60, 78, 20, 0], [57, 88, 14, -45], [63, 86, 14, 45]]
+        ).map(([x, y, h, rot], i) => shard(x, y, h, rot, p.leaf[i % 3], i))}
+        {(big ? [[44, 40], [78, 36], [60, 18], [36, 66], [86, 62]] : [[50, 70], [72, 66]]).map(([x, y], i) => (
+          <path key={`k${i}`} className="plant-petal" style={{ animationDelay: `${i * 0.8}s` }} d={`M${x} ${y - 3} L${x + 0.8} ${y - 0.8} L${x + 3} ${y} L${x + 0.8} ${y + 0.8} L${x} ${y + 3} L${x - 0.8} ${y + 0.8} L${x - 3} ${y} L${x - 0.8} ${y - 0.8}Z`} fill={p.extra} />
+        ))}
+      </g>
+    </g>
+  )
+}
+
 const drawers: Record<Species, (props: { stage: PlantStage; p: Palette; id: string }) => ReactNode> = {
   oak: Oak,
   pine: Pine,
@@ -477,6 +856,18 @@ const drawers: Record<Species, (props: { stage: PlantStage; p: Palette; id: stri
   coconut: Coconut,
   lotus: Lotus,
   crown: Crown,
+  ginkgo: Ginkgo,
+  banyan: Banyan,
+  wisteria: Wisteria,
+  olive: Olive,
+  cypress: Cypress,
+  apple: Apple,
+  acacia: Acacia,
+  baobab: Baobab,
+  dragon: Dragon,
+  sequoia: Sequoia,
+  moss: Moss,
+  crystal: Crystal,
 }
 
 export function PlantSvg({
@@ -524,6 +915,13 @@ export function PlantSvg({
       </defs>
       <ellipse cx="60" cy="112" rx={22 + stage * 10} ry="4.5" fill="#000" opacity=".14" />
       <ellipse cx="60" cy="108.5" rx={12 + stage * 6} ry="4" fill={`url(#${id}-soil)`} />
+      {species !== 'moss' && species !== 'crystal' && species !== 'lotus' && (
+        <g stroke="#6fa457" strokeWidth="1.1" strokeLinecap="round" fill="none" opacity=".85">
+          {[-1, 1].map((side) => (
+            <path key={side} d={`M${60 + side * (13 + stage * 6)} 109 l${-side * 1.5} -4 M${60 + side * (15 + stage * 6)} 109 l${side * 0.5} -5 M${60 + side * (17 + stage * 6)} 109 l${side * 2} -3.5`} />
+          ))}
+        </g>
+      )}
       <g key={stage} className="plant-grow">
         <Draw stage={stage} p={palette} id={id} />
       </g>
