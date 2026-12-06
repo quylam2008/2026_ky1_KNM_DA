@@ -5,6 +5,7 @@
 //   tien_do   : 0..100 (% thời gian phiên đã học)
 //   heo       : 0..100 (mức héo, 0 = tươi, 100 = héo hẳn)
 //   Ví dụ: "1,30,0"  "2,30,0"  "1,60,45"  "3,100,0"
+//   Bỏ cuộc / héo hẳn: "0,60,100" (cây héo ở đúng giai đoạn). Đặt lại phiên: "0,0,0" (mầm tươi).
 //   Tạm dừng (2) giữ nguyên hình; rời app quá 2 phút thì app tăng dần mức héo.
 // Có thể gõ chính chuỗi đó vào Serial Monitor (115200, Newline) để test không cần app.
 
@@ -44,7 +45,6 @@ void applyCmd(const char* s) {
 
 int stageIndex(int state, int progress) {
   if (state == HOAN_THANH || progress >= 100) return N_STAGES - 1;
-  if (state == CHO) return 0;
   return progress * (N_STAGES - 1) / 100;  // 3 ảnh: 0-49% mầm, 50-99% đang lớn, 100% trưởng thành
 }
 

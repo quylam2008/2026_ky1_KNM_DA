@@ -4,6 +4,7 @@ import {
   HOLO_DONE,
   HOLO_IDLE,
   HOLO_PAUSED,
+  HOLO_WILTED,
   startFocusAppMonitoring,
   stopFocusAppMonitoring,
 } from './installed-apps'
@@ -276,7 +277,7 @@ export default function TimerCard({
             setWilted(true)
             setRemaining(fullSeconds)
             setMessage(`Bạn rời phiên quá lâu (${appName}), cây đã héo.`)
-            stopMonitor(HOLO_IDLE)
+            stopMonitor(HOLO_WILTED)
             onSessionFailed({ minutes: Math.floor((fullSeconds - left) / 60), taskId, plantId: plantId || null, reason: `Mở ${appName}` })
             return
           }
@@ -402,7 +403,7 @@ export default function TimerCard({
     setThrowing(true)
     setFullscreen(false)
     setMessage('Bạn đã bỏ cuộc, cây đã héo. Bắt đầu lại khi sẵn sàng nhé.')
-    stopMonitor(HOLO_IDLE)
+    stopMonitor(HOLO_WILTED)
     setSheet('giveup')
   }
   const recordGiveUp = (reason: string) => {

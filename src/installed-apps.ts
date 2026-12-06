@@ -205,6 +205,8 @@ export async function startFocusAppMonitoring(
 export const HOLO_IDLE = 0
 export const HOLO_PAUSED = 2
 export const HOLO_DONE = 3
+// Dừng phiên và để cây trên mô hình héo hẳn ở giai đoạn đang lớn (bỏ cuộc / rời quá lâu).
+export const HOLO_WILTED = 4
 
 export async function stopFocusAppMonitoring(holoState = -1) {
   if (Capacitor.getPlatform() !== 'android' || !Capacitor.isNativePlatform()) return

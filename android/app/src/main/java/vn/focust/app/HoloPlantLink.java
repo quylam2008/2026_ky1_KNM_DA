@@ -32,6 +32,8 @@ import java.util.UUID;
  */
 final class HoloPlantLink {
     static final int IDLE = 0, FOCUS = 1, PAUSED = 2, DONE = 3;
+    /** Chỉ dùng trong app: dừng phiên và để cây héo hẳn ở giai đoạn đang có (gửi IDLE,tiến độ,100). */
+    static final int WILTED = 4;
 
     private static final UUID SERVICE_UUID = UUID.fromString("6e1a0001-4b6f-4c61-9e70-686f6c6f706c");
     private static final UUID CMD_UUID = UUID.fromString("6e1a0002-4b6f-4c61-9e70-686f6c6f706c");

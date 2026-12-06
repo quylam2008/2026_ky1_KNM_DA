@@ -58,7 +58,8 @@ public class FocusAppMonitorService extends Service {
     private int totalSeconds;
     private String foregroundPackage;
     private int outSeconds;
-    private double wilt;
+    // static: tạm dừng thì service dừng, chạy tiếp vẫn giữ mức héo cũ (tạm dừng = cây không đổi).
+    private static double wilt;
 
     private final Runnable poller = new Runnable() {
         @Override
@@ -87,7 +88,10 @@ public class FocusAppMonitorService extends Service {
         if (intent == null || ACTION_STOP.equals(intent.getAction())) {
             int holoState = intent == null ? -1 : intent.getIntExtra(EXTRA_HOLO_STATE, -1);
             if (holoState == HoloPlantLink.PAUSED) {
-                HoloPlantLink.send(this, holoState, progress(System.currentTimeMillis()), (int) wilt);
+                HoloPlantLink.send(this, holoState, progress(System.currentTimeMillis()), (int) Math.round(wilt));
+            } else if (holoState == HoloPlantLink.WILTED) {
+                // Service đã tự dừng vì héo hẳn thì cây trên mô hình đã héo sẵn, không gửi lại.
+                if (totalSeconds > 0) HoloPlantLink.send(this, HoloPlantLink.IDLE, progress(System.currentTimeMillis()), 100);
             } else if (holoState >= 0) {
                 HoloPlantLink.send(this, holoState, holoState == HoloPlantLink.DONE ? 100 : 0, 0);
             }
@@ -125,8 +129,8 @@ public class FocusAppMonitorService extends Service {
         startedAt = System.currentTimeMillis();
         foregroundPackage = null;
         outSeconds = 0;
-        wilt = 0;
-        HoloPlantLink.send(this, HoloPlantLink.FOCUS, progress(startedAt), 0);
+        if (durationSeconds == totalSeconds) wilt = 0;  // phiên mới; chạy tiếp sau tạm dừng thì giữ nguyên
+        HoloPlantLink.send(this, HoloPlantLink.FOCUS, progress(startedAt), (int) Math.round(wilt));
 
         expiresAt = System.currentTimeMillis() + durationSeconds * 1000L;
         getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE)
