@@ -306,7 +306,13 @@ function AuthScreen({
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
+  const [info, setInfo] = useState('')
   const [pending, setPending] = useState(false)
+  // Đổi màn hình thì xóa thông báo cũ để lỗi đăng nhập không hiện ở màn Đăng ký.
+  useEffect(() => {
+    setError('')
+    setInfo('')
+  }, [page])
   const content = {
     login: {
       eyebrow: 'Chào mừng trở lại',
@@ -359,13 +365,11 @@ function AuthScreen({
             if (page === 'forgot') {
               setPending(true)
               setError('')
+              setInfo('')
               const result = await requestPasswordReset(email)
               setPending(false)
-              setError(
-                result.success
-                  ? 'Nếu email tồn tại, hướng dẫn đặt lại mật khẩu đã được gửi.'
-                  : result.error,
-              )
+              if (result.success) setInfo('Nếu email tồn tại, hướng dẫn đặt lại mật khẩu đã được gửi.')
+              else setError(result.error)
               return
             }
             if (page === 'signup' && password !== confirmPassword) {
@@ -463,6 +467,11 @@ function AuthScreen({
           {error && (
             <p role="alert" className="rounded-xl bg-[#fff0ed] px-3 py-2 text-xs text-[#b3574a]">
               {error}
+            </p>
+          )}
+          {info && (
+            <p role="status" className="rounded-xl bg-[#e8f3ea] px-3 py-2 text-xs text-[#285f49]">
+              {info}
             </p>
           )}
           <button
@@ -998,6 +1007,12 @@ function AppGroups({
     { key: 'yellow', label: 'Vàng', note: 'Nhắc nhở', color: '#c89637', bg: '#fff7e6' },
     { key: 'green', label: 'Xanh', note: 'Được phép', color: '#4d8a69', bg: '#edf6ef' },
   ]
+  // Danh sách app có thể đến sau (quét máy) nên chọn sẵn app đầu tiên khi lựa chọn cũ không còn.
+  useEffect(() => {
+    if (apps.some((app) => String(app.id) === selectedId)) return
+    setSelectedId(String(apps[0]?.id ?? ''))
+    setGroup(apps[0]?.group ?? 'green')
+  }, [apps, selectedId])
   const moveApp = async () => {
     setSaving(true)
     setError('')
