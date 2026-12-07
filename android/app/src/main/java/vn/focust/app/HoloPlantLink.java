@@ -21,9 +21,14 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelUuid;
 
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Gửi trạng thái cây sang mô hình HoloPlant (ESP32) qua BLE.
@@ -47,11 +52,33 @@ final class HoloPlantLink {
     private static String pending;
     private static String lastWritten;
 
+    // Máy ảo không có Bluetooth thật: gửi lệnh UDP tới laptop (10.0.2.2), script
+    // hardware/holoplant/cau_noi_may_ao.py chuyển tiếp xuống ESP32 qua cáp USB.
+    private static final boolean EMULATOR = Build.HARDWARE.contains("ranchu") || Build.HARDWARE.contains("goldfish");
+    private static final int EMULATOR_PORT = 4210;
+    private static ExecutorService udp;
+
     private HoloPlantLink() {}
+
+    private static void sendToEmulatorHost(String line) {
+        if (udp == null) udp = Executors.newSingleThreadExecutor();
+        udp.execute(() -> {
+            byte[] data = (line + '\n').getBytes(StandardCharsets.US_ASCII);
+            try (DatagramSocket socket = new DatagramSocket()) {
+                socket.send(new DatagramPacket(data, data.length, InetAddress.getByName("10.0.2.2"), EMULATOR_PORT));
+            } catch (Exception ignored) {
+                // Laptop chưa chạy script cầu nối: bỏ qua, lệnh đầy đủ được gửi lại mỗi giây.
+            }
+        });
+    }
 
     static synchronized void send(Context context, int state, int progress, int wilt) {
         appContext = context.getApplicationContext();
         pending = state + "," + clamp(progress) + "," + clamp(wilt);
+        if (EMULATOR) {
+            sendToEmulatorHost(pending);
+            return;
+        }
         if (pending.equals(lastWritten)) return;
         if (command != null) write();
         else if (gatt == null && scanner == null) startScan();
