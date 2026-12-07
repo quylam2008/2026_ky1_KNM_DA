@@ -206,6 +206,7 @@ public class InstalledAppsPlugin extends Plugin {
         intent.putExtra(FocusAppMonitorService.EXTRA_APPS, apps == null ? "[]" : apps.toString());
         intent.putExtra(FocusAppMonitorService.EXTRA_DURATION_SECONDS, Math.min(durationSeconds, 24 * 60 * 60));
         intent.putExtra(FocusAppMonitorService.EXTRA_TOTAL_SECONDS, (int) call.getInt("totalSeconds", durationSeconds));
+        HoloPlantLink.plant = call.getString("plant", "").replaceAll("[^a-z0-9_]", "");
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             getContext().startForegroundService(intent);
         } else {

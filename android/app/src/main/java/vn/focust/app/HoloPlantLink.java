@@ -51,6 +51,9 @@ final class HoloPlantLink {
     private static BluetoothGattCharacteristic command;
     private static String pending;
     private static String lastWritten;
+    private static String lastUdp;
+    /** Mã cây đang trồng trong app (vd morning_sprout), để mô hình chiếu đúng loài. */
+    static String plant = "";
 
     // Máy ảo không có Bluetooth thật: gửi lệnh UDP tới laptop (10.0.2.2), script
     // hardware/holoplant/cau_noi_may_ao.py chuyển tiếp xuống ESP32 qua cáp USB.
@@ -74,9 +77,13 @@ final class HoloPlantLink {
 
     static synchronized void send(Context context, int state, int progress, int wilt) {
         appContext = context.getApplicationContext();
-        pending = state + "," + clamp(progress) + "," + clamp(wilt);
+        // Chỉ gửi khi cần: tiến độ theo bậc 10% (mô hình tưới nước mỗi bậc), héo chỉ 0 / 50 / 100.
+        int step = state == DONE ? 100 : clamp(progress) / 10 * 10;
+        int heo = wilt <= 0 ? 0 : wilt <= 50 ? 50 : 100;
+        pending = state + "," + step + "," + heo + "," + plant;
         if (EMULATOR) {
-            sendToEmulatorHost(pending);
+            if (!pending.equals(lastUdp)) sendToEmulatorHost(pending);
+            lastUdp = pending;
             return;
         }
         if (pending.equals(lastWritten)) return;

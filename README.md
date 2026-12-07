@@ -117,6 +117,12 @@ Focust (sang app không thuộc vùng Xanh) quá 2 phút cây bắt đầu héo,
 héo hẳn và phiên bị đặt lại; quay lại thì cây tươi lại dần. Chỉnh các mốc này ở đầu `FocusAppMonitorService.java`.
 Lần đầu mở app, cấp quyền Bluetooth (Thiết bị ở gần) để Focust tự kết nối.
 
+Mới cắm nguồn màn hình đen; bắt đầu học thì hiện đúng loại cây đang chọn trong app (34 cây,
+ảnh ở `hardware/holoplant/anh/`, đổi ảnh xong chạy `python doi_anh.py`). App chỉ gửi lệnh khi
+cần: bắt đầu, mỗi 10% (mô hình chiếu cảnh tưới nước), tạm dừng, héo, kết thúc. Nạp firmware:
+board ESP32 Dev Module, Partition Scheme **Huge APP**. Demo bằng máy ảo Android (không có
+Bluetooth): chạy `python hardware/holoplant/cau_noi_may_ao.py` để chuyển lệnh xuống ESP32 qua cáp USB.
+
 ## Build và đồng bộ native
 
 Tạo `.env` từ `.env.example`, cài dependencies, rồi build web assets cho app:

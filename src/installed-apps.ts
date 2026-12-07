@@ -50,6 +50,7 @@ type NativeDetector = {
     apps: TrackedApp[]
     durationSeconds: number
     totalSeconds: number
+    plant: string
   }) => Promise<{ started: boolean; message?: string }>
   stopFocusAppMonitoring?: (options: { holoState: number }) => Promise<void>
   consumeRedAppResetRequest?: () => Promise<{ appName: string }>
@@ -189,6 +190,7 @@ export async function startFocusAppMonitoring(
   apps: { identifier: string; name: string; group: 'red' | 'yellow' | 'green' }[],
   durationSeconds: number,
   totalSeconds: number,
+  plant = '',
 ) {
   const platform = Capacitor.isNativePlatform() ? Capacitor.getPlatform() : 'web'
   if (platform === 'ios') {
@@ -210,7 +212,7 @@ export async function startFocusAppMonitoring(
     ...apps.map(({ identifier, name, group }) => ({ identifier, name, group })),
     ...getUserData().sites.map(({ domain, group }) => ({ identifier: `web:${domain}`, name: domain, group })),
   ]
-  return detector.startFocusAppMonitoring({ apps: trackedApps, durationSeconds, totalSeconds })
+  return detector.startFocusAppMonitoring({ apps: trackedApps, durationSeconds, totalSeconds, plant })
 }
 
 // Trạng thái gửi sang mô hình HoloPlant khi dừng phiên; -1 = giữ nguyên hình đang hiện.

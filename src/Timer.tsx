@@ -229,7 +229,7 @@ export default function TimerCard({
         setStartedAt(Date.now())
         setPausesUsed(0)
         try {
-          const result = await startFocusAppMonitoring(apps, seconds, seconds)
+          const result = await startFocusAppMonitoring(apps, seconds, seconds, plantId)
           setMessage(result.message ?? '')
         } catch (error) {
           setMessage(error instanceof Error ? error.message : 'Không thể bật theo dõi app.')
@@ -238,7 +238,7 @@ export default function TimerCard({
         void notifyAt(BREAK_NOTIFY_ID, 'Hết giờ nghỉ', 'Quay lại trồng cây tiếp nào!', endsAtRef.current)
       }
     },
-    [apps],
+    [apps, plantId],
   )
 
   const finishFocus = useCallback(
@@ -370,7 +370,7 @@ export default function TimerCard({
     setMessage('')
     if (inFocus) {
       try {
-        await startFocusAppMonitoring(apps, remaining, fullSeconds)
+        await startFocusAppMonitoring(apps, remaining, fullSeconds, plantId)
       } catch (error) {
         setMessage(error instanceof Error ? error.message : 'Không thể bật theo dõi app.')
       }
