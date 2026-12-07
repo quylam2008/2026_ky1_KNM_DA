@@ -162,7 +162,7 @@ void setup() {
   Serial.begin(115200);
 
   tft.init();
-  tft.setRotation(0);  // dọc; nếu cây bị lộn ngược thì đổi thành 2
+  tft.setRotation(2);  // dọc, xoay 180° cho đúng chiều lắp màn của mô hình
   tft.setSwapBytes(true);
   tft.fillScreen(TFT_BLACK);  // mới cắm nguồn: màn đen, chờ app
   ox = (tft.width() - IMG_W) / 2;
