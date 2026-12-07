@@ -43,7 +43,7 @@ public class FocusAppMonitorService extends Service {
     private static final long ALERT_COOLDOWN_MS = 15000;
     // Vùng Đỏ: cảnh báo ngay, phớt lờ quá RED_GRACE_SECONDS thì cây héo hẳn sau RED_WILT_SECONDS.
     // Vùng Vàng và app/web chưa xếp vùng: được OUT_GRACE_SECONDS (3 phút), sau đó héo dần trong WILT_SECONDS.
-    // Vùng Xanh: dùng thoải mái. Héo hẳn thì phiên bị đặt lại. Quay lại: cây tươi lại hết trong RECOVER_SECONDS.
+    // Vùng Xanh: dùng thoải mái. Héo hẳn thì phiên học kết thúc. Quay lại: cây tươi lại hết trong RECOVER_SECONDS.
     static final int RED_GRACE_SECONDS = 10;
     static final int RED_WILT_SECONDS = 10;
     static final int OUT_GRACE_SECONDS = 180;
@@ -237,7 +237,7 @@ public class FocusAppMonitorService extends Service {
         String kind = key.startsWith("web:") ? "trang web" : "app";
         String title = redApp ? "Thoát ngay! " + app.name + " thuộc vùng Đỏ" : app.name + " thuộc vùng Vàng";
         String body = redApp
-            ? "Còn " + RED_GRACE_SECONDS + " giây để rời " + kind + " này, nếu không cây sẽ héo và phiên học bị đặt lại."
+            ? "Còn " + RED_GRACE_SECONDS + " giây để rời " + kind + " này, nếu không cây sẽ héo và phiên học kết thúc."
             : "Bạn có " + (OUT_GRACE_SECONDS / 60) + " phút, sau đó cây bắt đầu héo.";
         int notificationId = 5000 + (packageName.hashCode() & 0x3fff);
         ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE))
@@ -322,8 +322,8 @@ public class FocusAppMonitorService extends Service {
         if (notificationId != 0 && notifications != null) notifications.cancel(notificationId);
         if (resetTimer && appName != null && !appName.isEmpty()) {
             Notification resetNotification = buildNotification(
-                "Bộ đếm đã được reset",
-                "Cây đã héo vì ở lại " + appName + " quá lâu. Bộ đếm được đặt lại.",
+                "Cây đã héo, phiên học kết thúc",
+                "Cây đã héo vì ở lại " + appName + " quá lâu. Mở Focust để bắt đầu phiên mới.",
                 ALERT_CHANNEL_ID,
                 false,
                 null,
