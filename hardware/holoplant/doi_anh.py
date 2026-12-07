@@ -1,7 +1,7 @@
 """Đổi ảnh PNG trong thư mục anh/ thành cay_giai_doan.h cho firmware.
 
 Mỗi cây 3 file: <ma_cay>_0.png (mầm), <ma_cay>_1.png (cây vừa), <ma_cay>_2.png (cây lớn),
-320x240, nên để nền đen. <ma_cay> là mã cây trong app (vd morning_sprout). Cây đầu tiên
+240x320 (màn dọc), nên để nền đen. <ma_cay> là mã cây trong app (vd morning_sprout). Cây đầu tiên
 (morning_sprout) là cây mặc định khi app gửi mã lạ.
 Ảnh được nén theo dòng (RLE: số điểm, màu RGB565) vì nền đen chiếm gần hết ảnh.
 Chạy: python doi_anh.py
@@ -9,7 +9,7 @@ Chạy: python doi_anh.py
 from pathlib import Path
 from PIL import Image
 
-W, H = 320, 240
+W, H = 240, 320
 here = Path(__file__).parent
 ids = sorted({p.stem.rsplit("_", 1)[0] for p in (here / "anh").glob("*_[012].png")})
 ids.sort(key=lambda i: i != "morning_sprout")  # cây mặc định đứng đầu

@@ -21,8 +21,8 @@
 #include <BLEServer.h>
 #include "cay_giai_doan.h"  // tạo bằng doi_anh.py từ thư mục anh/
 
-#define IMG_W 320
-#define IMG_H 240
+#define IMG_W 240  // màn dọc
+#define IMG_H 320
 
 #define SERVICE_UUID "6e1a0001-4b6f-4c61-9e70-686f6c6f706c"
 #define CMD_UUID     "6e1a0002-4b6f-4c61-9e70-686f6c6f706c"
@@ -120,14 +120,14 @@ void restore(int x, int y, int w, int h) {
 
 // Cảnh tưới nước ~2,5 giây: bình tưới nghiêng phía trên bên trái, giọt nước rơi xuống tán cây.
 void water() {
-  const int N = 14, DW = 3, DH = 7, TOP = 34, GROUND = 222;
+  const int N = 14, DW = 3, DH = 7, TOP = 70, GROUND = 302;
   const uint16_t BLUE = tft.color565(90, 180, 255), CAN = tft.color565(120, 150, 170);
   int dx[N], dy[N];
-  for (int i = 0; i < N; i++) { dx[i] = 120 + random(80); dy[i] = TOP - random(150); }
+  for (int i = 0; i < N; i++) { dx[i] = 80 + random(80); dy[i] = TOP - random(150); }
   // Bình tưới: thân + vòi.
-  tft.fillRoundRect(ox + 52, oy + 8, 44, 26, 6, CAN);
-  tft.fillTriangle(ox + 94, oy + 14, ox + 94, oy + 24, ox + 128, oy + 28, CAN);
-  tft.drawCircle(ox + 52, oy + 20, 9, CAN);
+  tft.fillRoundRect(ox + 12, oy + 40, 44, 26, 6, CAN);
+  tft.fillTriangle(ox + 54, oy + 46, ox + 54, oy + 56, ox + 88, oy + 60, CAN);
+  tft.drawCircle(ox + 12, oy + 52, 9, CAN);
   uint32_t until = millis() + 2500;
   for (;;) {  // thả giọt mới tới hết giờ, rồi chờ các giọt đang rơi chạm đất
     bool any = false;
@@ -136,7 +136,7 @@ void water() {
       dy[i] += 9;
       if (dy[i] > GROUND) {
         if (millis() >= until) { dy[i] = 9999; continue; }
-        dx[i] = 120 + random(80);
+        dx[i] = 80 + random(80);
         dy[i] = TOP;
       }
       if (dy[i] >= TOP && dy[i] < 9999) {
@@ -147,7 +147,7 @@ void water() {
     if (!any && millis() >= until) break;
     delay(30);
   }
-  restore(48, 0, 84, 44);  // xóa bình tưới
+  restore(0, 30, 92, 44);  // xóa bình tưới
 }
 
 class CmdCb : public BLECharacteristicCallbacks {
@@ -162,7 +162,7 @@ void setup() {
   Serial.begin(115200);
 
   tft.init();
-  tft.setRotation(3);
+  tft.setRotation(0);  // dọc; nếu cây bị lộn ngược thì đổi thành 2
   tft.setSwapBytes(true);
   tft.fillScreen(TFT_BLACK);  // mới cắm nguồn: màn đen, chờ app
   ox = (tft.width() - IMG_W) / 2;
