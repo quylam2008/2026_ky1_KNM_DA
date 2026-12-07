@@ -13,13 +13,12 @@
 #include <TFT_eSPI.h>
 #include <BLEDevice.h>
 #include <BLEServer.h>
-#include "hinh_anh.h"
+#include "cay_giai_doan.h"  // tạo bằng doi_anh.py từ thư mục anh/
 
 // ---- Ảnh các giai đoạn: mầm -> đang lớn -> trưởng thành (cùng kích thước IMG_W x IMG_H) ----
-// Tạm dùng chung hinh_anh cho cả 3; khi có ảnh từng giai đoạn thì thay tên mảng vào đây.
 #define IMG_W 320
 #define IMG_H 240
-const uint16_t* const STAGES[] = { hinh_anh, hinh_anh, hinh_anh };
+const uint16_t* const STAGES[] = { cay_mam, cay_vua, cay_lon };
 const int N_STAGES = sizeof(STAGES) / sizeof(STAGES[0]);
 
 #define SERVICE_UUID "6e1a0001-4b6f-4c61-9e70-686f6c6f706c"
