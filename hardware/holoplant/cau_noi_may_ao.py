@@ -8,6 +8,7 @@ Chạy: python cau_noi_may_ao.py          (tự tìm cổng COM)
 """
 import socket
 import sys
+import time
 
 import serial
 from serial.tools import list_ports
@@ -34,7 +35,19 @@ while True:
     line = sock.recv(64).decode("ascii", "ignore").strip()
     if not line:
         continue
-    esp.write((line + "\n").encode("ascii"))
+    try:
+        esp.write((line + "\n").encode("ascii"))
+    except serial.SerialException:
+        # Cáp USB chập chờn hoặc ESP32 vừa reset: mở lại cổng rồi gửi lại.
+        print("Mất kết nối ESP32, đang mở lại cổng...")
+        esp.close()
+        while True:
+            try:
+                esp = serial.Serial(port, 115200, timeout=0)
+                break
+            except serial.SerialException:
+                time.sleep(1)
+        esp.write((line + "\n").encode("ascii"))
     if line != last:
         print("->", line)
         last = line
