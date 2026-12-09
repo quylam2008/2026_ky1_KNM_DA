@@ -3,6 +3,9 @@ import { Hono } from 'npm:hono'
 import { cors } from 'npm:hono/cors'
 import { logger } from 'npm:hono/logger'
 import * as kv from './kv_store.ts'
+import * as social from './social.ts'
+import * as rules from './rules.ts'
+import { shopPlants } from './shop.ts'
 
 type Group = 'red' | 'yellow' | 'green'
 type Profile = {
@@ -14,6 +17,7 @@ type Profile = {
   streak: number
   isVip?: boolean
   lastFocusDay?: string
+  freezes?: number
 }
 type StudyTask = { id: string; name: string; durationMinutes: number }
 type FocusApp = {
@@ -43,22 +47,18 @@ const starterTasks = [
   { id: 'task-english', name: 'Tiếng Anh', durationMinutes: 30 },
   { id: 'task-web', name: 'Lập trình Web', durationMinutes: 60 },
 ]
+// Mốc tính theo người học khoảng 2 giờ/ngày: 3 ngày, 1 tuần, 3 tuần, 2 tháng, 4 tháng, 6 tháng, 1 năm.
 const tiers = [
   { name: 'Cố nông', minMinutes: 0 },
-  { name: 'Bần nông', minMinutes: 300 },
-  { name: 'Trung nông', minMinutes: 900 },
-  { name: 'Phú nông', minMinutes: 1800 },
-  { name: 'Địa chủ', minMinutes: 3600 },
-  { name: 'Quý tộc', minMinutes: 7200 },
-  { name: 'Hoàng tộc', minMinutes: 12000 },
-  { name: 'Vua chúa', minMinutes: 20000 },
+  { name: 'Bần nông', minMinutes: 6 * 60 },
+  { name: 'Trung nông', minMinutes: 15 * 60 },
+  { name: 'Phú nông', minMinutes: 40 * 60 },
+  { name: 'Địa chủ', minMinutes: 120 * 60 },
+  { name: 'Quý tộc', minMinutes: 240 * 60 },
+  { name: 'Hoàng tộc', minMinutes: 360 * 60 },
+  { name: 'Vua chúa', minMinutes: 730 * 60 },
 ] as const
 
-const shopPlants = [
-  { id: 'morning_sprout', name: 'Mầm ban mai', price: 250 },
-  { id: 'green_pine', name: 'Tùng xanh', price: 480 },
-  { id: 'silver_leaf', name: 'Lá bạc', price: 700 },
-] as const
 const vipPlantIds = ['night_sakura', 'golden_ancient', 'aurora_forest'] as const
 const hasVipPlantAccess = (isVip: boolean | undefined, plantId: string) =>
   isVip === true && vipPlantIds.some((vipPlantId) => vipPlantId === plantId)
@@ -257,10 +257,26 @@ const getWallet = async (userId: string): Promise<Wallet> => {
   }
 }
 
+// Cây mở theo cấp bậc (khớp src/catalog.ts).
+const tierPlants: Record<string, string> = {
+  desert_cactus: 'Bần nông',
+  lucky_bamboo: 'Trung nông',
+  river_willow: 'Phú nông',
+  zen_bonsai: 'Địa chủ',
+  island_coconut: 'Quý tộc',
+  pond_lotus: 'Hoàng tộc',
+  focust_crown: 'Vua chúa',
+}
+
 const canUsePlant = async (userId: string, plantId: string) => {
   const wallet = await getWallet(userId)
   if (wallet.ownedPlantIds.includes(plantId)) return true
   const profile = (await kv.get(`profile:${userId}`)) as Profile | undefined
+  const needed = tierPlants[plantId]
+  if (needed && profile) {
+    const order = tiers.map((tier) => tier.name as string)
+    return order.indexOf(tierProgress(profile.focusMinutes).tier) >= order.indexOf(needed)
+  }
   return hasVipPlantAccess(profile?.isVip, plantId)
 }
 
@@ -276,7 +292,19 @@ const currentUser = async (c: any) => {
 const requireUser = async (c: any) => {
   const user = await currentUser(c)
   if (!user) return { response: c.json({ error: 'Phiên đăng nhập đã hết hạn.' }, 401) }
-  const profile = (await kv.get(`profile:${user.id}`)) as Profile | undefined
+  let profile = (await kv.get(`profile:${user.id}`)) as Profile | undefined
+  // Đăng nhập Google lần đầu: tạo hồ sơ từ thông tin tài khoản Google.
+  if (!profile && user.app_metadata?.provider && user.app_metadata.provider !== 'email') {
+    const base = (user.email ?? 'ban').split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 18) || 'ban'
+    let username = base.length >= 3 ? base : `${base}user`
+    while (await kv.get(`username:${username}`)) username = `${base}${Math.floor(Math.random() * 9000 + 1000)}`
+    const name = String(user.user_metadata?.full_name ?? user.user_metadata?.name ?? username).slice(0, 50)
+    profile = { id: user.id, email: user.email ?? '', name, username, focusMinutes: 0, streak: 0, isVip: false }
+    await kv.mset(
+      [`profile:${user.id}`, `username:${username}`, `tasks:${user.id}`, `apps:${user.id}`],
+      [profile, { email: user.email, userId: user.id }, starterTasks, []],
+    )
+  }
   if (!profile) return { response: c.json({ error: 'Không tìm thấy hồ sơ.' }, 404) }
   return { user, profile }
 }
@@ -977,9 +1005,10 @@ app.post(`${prefix}/shop/purchase`, async (c) => {
   const plant = shopPlants.find((item) => item.id === body.plantId)
   if (!plant) return c.json({ error: 'Cây không hợp lệ.' }, 400)
 
-  const { data, error } = await adminClient().rpc('focust_purchase_plant', {
+  const { data, error } = await adminClient().rpc('focust_purchase_plant_priced', {
     p_user_id: auth.user.id,
     p_plant_id: plant.id,
+    p_price: plant.price,
   })
   if (error) throw error
   if (!data?.ok) {
@@ -1110,37 +1139,31 @@ app.post(`${prefix}/focus-sessions`, async (c) => {
   const plantId = typeof body.plantId === 'string' ? body.plantId : null
   if (plantId && !(await canUsePlant(auth.user.id, plantId)))
     return c.json({ error: 'Cây đã chọn không thuộc khu vườn của bạn.' }, 400)
+  const gardenId = typeof body.gardenId === 'string' ? body.gardenId : null
 
   const today = getTodayDateKey()
-  const previousDay = getPreviousDateKey(today)
-  const streak =
-    auth.profile.lastFocusDay === today
-      ? auth.profile.streak
-      : auth.profile.lastFocusDay === previousDay
-        ? auth.profile.streak + 1
-        : 1
+  const { streak, freezes } = await nextStreak(auth.user.id, auth.profile, today)
   const totalFocusMinutes = auth.profile.focusMinutes + minutes
   const profile: Profile = {
     ...auth.profile,
     focusMinutes: totalFocusMinutes,
     streak,
+    freezes,
     lastFocusDay: today,
   }
   await kv.set(`profile:${profile.id}`, profile)
-  const storedSessions = await kv.get(`focus-sessions:${auth.user.id}`)
-  const sessions = Array.isArray(storedSessions) ? storedSessions : []
-  await kv.set(`focus-sessions:${auth.user.id}`, [
-    ...sessions,
-    {
-      id: crypto.randomUUID(),
-      taskId: task.id,
-      taskName: task.name,
-      taskDurationMinutes: task.durationMinutes,
-      plantId,
-      minutes,
-      completedAt: new Date().toISOString(),
-    },
-  ].slice(-500))
+  const sessions = await getSessions(auth.user.id)
+  const session: rules.SessionRecord = {
+    id: crypto.randomUUID(),
+    taskId: task.id,
+    taskName: task.name,
+    plantId,
+    minutes,
+    completedAt: new Date().toISOString(),
+    status: 'done',
+    gardenId,
+  }
+  await kv.set(`focus-sessions:${auth.user.id}`, [...sessions, session].slice(-1000))
   const day = today
   const month = day.slice(0, 7)
   const previousProgress = (await kv.get(`focus-progress:${auth.user.id}`)) as
@@ -1163,13 +1186,28 @@ app.post(`${prefix}/focus-sessions`, async (c) => {
     .sort((left, right) => left.date.localeCompare(right.date))
     .slice(-365)
   await kv.set(`focus-history:${auth.user.id}`, focusHistory)
-  const coinsAdded =
+  const baseCoins =
     (Math.floor(totalFocusMinutes / 25) - Math.floor(auth.profile.focusMinutes / 25)) * 10
+  const multiplier = rules.coinMultiplier(streak)
+  // Hộp quà: cứ mỗi 5 phiên hoàn thành được thêm 50–150 Xu.
+  const doneCount = sessions.filter((item) => item.status !== 'failed').length + 1
+  const gift = doneCount % 5 === 0 ? 50 + Math.floor(Math.random() * 11) * 10 : 0
+  const coinsAdded = Math.min(600, Math.round(baseCoins * multiplier) + gift)
   const { error: rewardError } = await adminClient().rpc('focust_add_focus_coins', {
     p_user_id: auth.user.id,
     p_amount: coinsAdded,
   })
   if (rewardError) throw rewardError
+  // Cây hiếm: phiên từ 90 phút có 15% cơ hội nhận một cây VIP chưa có.
+  let rarePlant: string | null = null
+  if (minutes >= 90 && Math.random() < 0.15) {
+    const owned = (await getWallet(auth.user.id)).ownedPlantIds
+    const candidates = vipPlantIds.filter((id) => !owned.includes(id))
+    if (candidates.length) {
+      rarePlant = candidates[Math.floor(Math.random() * candidates.length)]
+      await adminClient().from('focust_user_plants').insert({ user_id: auth.user.id, plant_id: rarePlant })
+    }
+  }
   await addNotification(
     auth.user.id,
     'focus',
@@ -1177,14 +1215,213 @@ app.post(`${prefix}/focus-sessions`, async (c) => {
     `${task.name}: ${minutes} phút. ${coinsAdded > 0 ? `Bạn đã nhận thêm ${coinsAdded} Xu. ` : ''}Chuỗi hiện tại: ${streak} ngày.`,
   )
   const focusProgress = await getFocusProgress(auth.user.id)
+  const garden = gardenId
+    ? await social.plantInGarden(kv, auth.user.id, gardenId, plantId, minutes)
+    : null
+  const previousTier = tierProgress(auth.profile.focusMinutes).tier
+  const newTier = tierProgress(totalFocusMinutes).tier
+  if (newTier !== previousTier)
+    await social.addPost(kv, auth.user.id, { kind: 'tier', text: `Đã lên cấp ${newTier}!` })
 
   return c.json({
+    session,
+    multiplier,
+    gift,
+    rarePlant,
+    newTier: newTier !== previousTier ? newTier : null,
+    garden: garden ? { id: garden.id, name: garden.name } : null,
     profile,
     ranking: await buildRanking(profile),
     wallet: await getWallet(auth.user.id),
     coinsAdded,
     focusProgress,
   })
+})
+
+const getSessions = async (userId: string): Promise<rules.SessionRecord[]> => {
+  const saved = await kv.get(`focus-sessions:${userId}`)
+  return Array.isArray(saved) ? (saved as rules.SessionRecord[]) : []
+}
+
+const getUserData = async (userId: string): Promise<Record<string, unknown>> => {
+  const saved = await kv.get(`user-data:${userId}`)
+  return saved && typeof saved === 'object' ? (saved as Record<string, unknown>) : {}
+}
+
+// Chuỗi ngày: ngày nghỉ đã đánh dấu không làm mất chuỗi; ngày lỡ khác thì dùng thẻ đóng băng nếu còn.
+const nextStreak = async (userId: string, profile: Profile, today: string) => {
+  const freezes = profile.freezes ?? 0
+  if (profile.lastFocusDay === today) return { streak: profile.streak, freezes }
+  if (!profile.lastFocusDay) return { streak: 1, freezes }
+  const restDays = (await getUserData(userId)).restDays
+  const rest = new Set(Array.isArray(restDays) ? restDays.filter((d) => typeof d === 'string') : [])
+  let missed = 0
+  for (let day = shiftDateKey(profile.lastFocusDay, 1); day < today; day = shiftDateKey(day, 1)) {
+    if (!rest.has(day)) missed += 1
+    if (missed > 30) break
+  }
+  if (missed === 0) return { streak: profile.streak + 1, freezes }
+  if (missed <= freezes) return { streak: profile.streak + 1, freezes: freezes - missed }
+  return { streak: 1, freezes }
+}
+
+const getClaims = async (userId: string) =>
+  ((await kv.get(`claims:${userId}`)) as { badges: string[]; quests: Record<string, string[]>; weekly: string[] } | undefined) ?? {
+    badges: [],
+    quests: {},
+    weekly: [],
+  }
+
+const addCoins = async (userId: string, amount: number) => {
+  const { error } = await adminClient().rpc('focust_add_focus_coins', { p_user_id: userId, p_amount: amount })
+  if (error) throw error
+}
+
+const spendCoins = async (userId: string, amount: number) => {
+  const { data, error } = await adminClient().rpc('focust_spend_coins', { p_user_id: userId, p_amount: amount })
+  if (error) throw error
+  return data?.ok === true
+}
+
+app.get(`${prefix}/history`, async (c) => {
+  const auth = await requireUser(c)
+  if ('response' in auth) return auth.response
+  const [sessions, claims] = await Promise.all([getSessions(auth.user.id), getClaims(auth.user.id)])
+  return c.json({ sessions, claims, freezes: auth.profile.freezes ?? 0 })
+})
+
+app.post(`${prefix}/focus-sessions/failed`, async (c) => {
+  const auth = await requireUser(c)
+  if ('response' in auth) return auth.response
+  const body = await c.req.json()
+  const minutes = Number(body.minutes)
+  if (!Number.isInteger(minutes) || minutes < 0 || minutes > 1440) return c.json({ error: 'Thời lượng không hợp lệ.' }, 400)
+  const tasks = ((await kv.get(`tasks:${auth.user.id}`)) ?? []) as StudyTask[]
+  const task = tasks.find((item) => item.id === body.taskId)
+  const session: rules.SessionRecord = {
+    id: crypto.randomUUID(),
+    taskId: task?.id ?? '',
+    taskName: task?.name ?? 'Không rõ',
+    plantId: typeof body.plantId === 'string' ? body.plantId.slice(0, 40) : null,
+    minutes,
+    completedAt: new Date().toISOString(),
+    status: 'failed',
+    reason: typeof body.reason === 'string' ? body.reason.slice(0, 80) : undefined,
+  }
+  await kv.set(`focus-sessions:${auth.user.id}`, [...(await getSessions(auth.user.id)), session].slice(-1000))
+  return c.json({ session })
+})
+
+app.put(`${prefix}/focus-sessions/:id`, async (c) => {
+  const auth = await requireUser(c)
+  if ('response' in auth) return auth.response
+  const body = await c.req.json()
+  const sessions = await getSessions(auth.user.id)
+  const index = sessions.findIndex((item) => item.id === c.req.param('id'))
+  if (index < 0) return c.json({ error: 'Không tìm thấy phiên học.' }, 404)
+  const rating = Number(body.rating)
+  sessions[index] = {
+    ...sessions[index],
+    ...(typeof body.note === 'string' ? { note: body.note.trim().slice(0, 500) } : {}),
+    ...(typeof body.tag === 'string' ? { tag: body.tag.trim().slice(0, 30) } : {}),
+    ...(Number.isInteger(rating) && rating >= 1 && rating <= 5 ? { rating } : {}),
+  }
+  await kv.set(`focus-sessions:${auth.user.id}`, sessions)
+  return c.json({ session: sessions[index] })
+})
+
+app.post(`${prefix}/claims/:kind`, async (c) => {
+  const auth = await requireUser(c)
+  if ('response' in auth) return auth.response
+  const kind = c.req.param('kind')
+  const { id } = await c.req.json()
+  const [sessions, claims] = await Promise.all([getSessions(auth.user.id), getClaims(auth.user.id)])
+  const today = getTodayDateKey()
+  let reward = 0
+  if (kind === 'badge') {
+    const badge = rules.badges.find((item) => item.id === id)
+    if (!badge) return c.json({ error: 'Huy hiệu không tồn tại.' }, 400)
+    if (claims.badges.includes(badge.id)) return c.json({ error: 'Bạn đã nhận huy hiệu này.' }, 409)
+    const [value, target] = badge.progress(rules.computeStats(sessions, auth.profile.streak))
+    if (value < target) return c.json({ error: 'Chưa đạt điều kiện.' }, 400)
+    claims.badges.push(badge.id)
+    reward = badge.reward
+  } else if (kind === 'quest') {
+    const quest = rules.dailyQuests(today).find((item) => item.id === id)
+    if (!quest) return c.json({ error: 'Nhiệm vụ không thuộc hôm nay.' }, 400)
+    const claimed = claims.quests[today] ?? []
+    if (claimed.includes(quest.id)) return c.json({ error: 'Bạn đã nhận thưởng nhiệm vụ này.' }, 409)
+    const [value, target] = quest.progress(sessions.filter((item) => rules.vnDate(item.completedAt) === today))
+    if (value < target) return c.json({ error: 'Chưa hoàn thành nhiệm vụ.' }, 400)
+    claims.quests = { [today]: [...claimed, quest.id] }
+    reward = quest.reward
+  } else if (kind === 'weekly') {
+    const week = rules.weekKey(today)
+    if (claims.weekly.includes(week)) return c.json({ error: 'Bạn đã nhận thưởng tuần này.' }, 409)
+    const [value, target] = rules.weeklyChallenge.progress(sessions.filter((item) => rules.weekKey(rules.vnDate(item.completedAt)) === week))
+    if (value < target) return c.json({ error: 'Chưa hoàn thành thử thách tuần.' }, 400)
+    claims.weekly = [...claims.weekly, week].slice(-20)
+    reward = rules.weeklyChallenge.reward
+  } else return c.json({ error: 'Loại phần thưởng không hợp lệ.' }, 400)
+  await addCoins(auth.user.id, reward)
+  await kv.set(`claims:${auth.user.id}`, claims)
+  return c.json({ claims, reward, wallet: await getWallet(auth.user.id) })
+})
+
+app.post(`${prefix}/streak/freeze`, async (c) => {
+  const auth = await requireUser(c)
+  if ('response' in auth) return auth.response
+  const freezes = auth.profile.freezes ?? 0
+  if (freezes >= 3) return c.json({ error: 'Bạn chỉ giữ được tối đa 3 thẻ đóng băng.' }, 400)
+  if (!(await spendCoins(auth.user.id, 300))) return c.json({ error: 'Bạn không đủ 300 Xu.' }, 400)
+  const profile = { ...auth.profile, freezes: freezes + 1 }
+  await kv.set(`profile:${auth.user.id}`, profile)
+  return c.json({ profile, wallet: await getWallet(auth.user.id) })
+})
+
+app.post(`${prefix}/wallet/spend`, async (c) => {
+  const auth = await requireUser(c)
+  if ('response' in auth) return auth.response
+  const { amount } = await c.req.json()
+  if (!Number.isInteger(amount) || amount < 1 || amount > 100000) return c.json({ error: 'Số Xu không hợp lệ.' }, 400)
+  if (!(await spendCoins(auth.user.id, amount))) return c.json({ error: 'Bạn không đủ Xu.' }, 400)
+  return c.json({ wallet: await getWallet(auth.user.id) })
+})
+
+app.get(`${prefix}/user-data`, async (c) => {
+  const auth = await requireUser(c)
+  if ('response' in auth) return auth.response
+  return c.json({ data: await getUserData(auth.user.id) })
+})
+
+app.put(`${prefix}/user-data`, async (c) => {
+  const auth = await requireUser(c)
+  if ('response' in auth) return auth.response
+  const text = await c.req.text()
+  if (text.length > 200_000) return c.json({ error: 'Dữ liệu kế hoạch quá lớn.' }, 413)
+  const body = JSON.parse(text)
+  if (!body?.data || typeof body.data !== 'object' || Array.isArray(body.data))
+    return c.json({ error: 'Dữ liệu kế hoạch không hợp lệ.' }, 400)
+  await kv.set(`user-data:${auth.user.id}`, body.data)
+  return c.json({ ok: true })
+})
+
+app.delete(`${prefix}/account`, async (c) => {
+  const auth = await requireUser(c)
+  if ('response' in auth) return auth.response
+  const { confirm } = await c.req.json()
+  if (confirm !== auth.profile.username) return c.json({ error: 'Nhập đúng tên đăng nhập để xác nhận.' }, 400)
+  const id = auth.user.id
+  const friendState = await social.getFriendState(kv, id)
+  for (const other of [...friendState.friends, ...friendState.incoming, ...friendState.outgoing])
+    await social.removeFriend(kv, id, other)
+  for (const garden of await social.getGardens(kv, id)) await social.leaveGarden(kv, id, garden.id)
+  await kv.mdel(
+    ['profile', 'tasks', 'apps', 'goals', 'notification-settings', 'notifications', 'focus-progress', 'focus-history', 'focus-sessions', 'favorite-plants', 'friends', 'feed', 'garden-rooms', 'user-data', 'claims', 'challenges'].map((key) => `${key}:${id}`).concat(`username:${auth.profile.username}`),
+  )
+  const { error } = await adminClient().auth.admin.deleteUser(id)
+  if (error) throw error
+  return c.json({ ok: true })
 })
 
 app.get(`${prefix}/ranking`, async (c) => {
@@ -1194,5 +1431,277 @@ app.get(`${prefix}/ranking`, async (c) => {
     : undefined
   return c.json(await buildRanking(profile))
 })
+
+const publicUser = (profile: social.SocialProfile, weeklyMinutes = 0) => ({
+  id: profile.id,
+  name: profile.name,
+  username: profile.username,
+  focusMinutes: profile.focusMinutes,
+  streak: profile.streak,
+  tier: tierProgress(profile.focusMinutes).tier,
+  weeklyMinutes,
+})
+
+// Phút học trong khoảng ngày [from, to] của nhiều người, đọc từ lịch sử theo ngày.
+const minutesBetween = async (ids: string[], from: string, to: string) => {
+  const result = new Map<string, number>()
+  await Promise.all(
+    ids.map(async (id) => {
+      const history = await getFocusHistory(id)
+      result.set(id, history.filter((entry) => entry.date >= from && entry.date <= to).reduce((sum, entry) => sum + entry.minutes, 0))
+    }),
+  )
+  return result
+}
+
+const socialRoute = (handler: (c: any, auth: { user: { id: string }; profile: Profile }) => Promise<Response>) =>
+  async (c: any) => {
+    const auth = await requireUser(c)
+    if ('response' in auth) return auth.response
+    try {
+      return await handler(c, auth)
+    } catch (error) {
+      if (error instanceof social.SocialError) return c.json({ error: error.message }, error.status)
+      throw error
+    }
+  }
+
+const buildSocial = async (userId: string) => {
+  const [state, feed, gardens] = await Promise.all([
+    social.getFriendState(kv, userId),
+    social.getFeed(kv, userId),
+    social.getGardens(kv, userId),
+  ])
+  const ids = [
+    ...new Set([
+      userId,
+      ...state.friends,
+      ...state.incoming,
+      ...state.outgoing,
+      ...gardens.flatMap((garden) => garden.memberIds),
+    ]),
+  ]
+  const today = getTodayDateKey()
+  const challenges = (await social.getChallenges(kv, userId)).filter((item) => item.end >= shiftDateKey(today, -7))
+  const profiles = await social.getProfiles(kv, ids)
+  const weekly = await minutesBetween([userId, ...state.friends], shiftDateKey(today, -6), today)
+  const users = (list: string[]) =>
+    list.flatMap((id) => (profiles.has(id) ? [publicUser(profiles.get(id)!, weekly.get(id) ?? 0)] : []))
+  const challengeViews = await Promise.all(
+    challenges.map(async (item) => {
+      const scores = await minutesBetween([item.fromId, item.toId], item.start, item.end)
+      return { ...item, scores: Object.fromEntries(scores), finished: item.end < today }
+    }),
+  )
+  return {
+    friends: users(state.friends),
+    incoming: users(state.incoming),
+    outgoing: users(state.outgoing),
+    users: users(ids),
+    feed,
+    gardens,
+    challenges: challengeViews,
+  }
+}
+
+app.get(`${prefix}/social`, socialRoute(async (c, auth) => c.json(await buildSocial(auth.user.id))))
+
+app.get(
+  `${prefix}/users/search`,
+  socialRoute(async (c, auth) => {
+    const query = (c.req.query('q') ?? '').trim().toLowerCase().replace(/^@/, '')
+    if (query.length < 2) return c.json({ users: [] })
+    const [profiles, state] = await Promise.all([
+      kv.getByPrefix('profile:') as Promise<Profile[]>,
+      social.getFriendState(kv, auth.user.id),
+    ])
+    const users = profiles
+      .filter(
+        (profile) =>
+          typeof profile?.id === 'string' &&
+          profile.id !== auth.user.id &&
+          (profile.username?.toLowerCase().includes(query) ||
+            profile.name?.toLowerCase().includes(query)),
+      )
+      .slice(0, 20)
+      .map((profile) => ({ ...publicUser(profile), relation: social.relationOf(state, profile.id) }))
+    return c.json({ users })
+  }),
+)
+
+app.post(
+  `${prefix}/friends/request`,
+  socialRoute(async (c, auth) => {
+    const { userId } = await c.req.json()
+    if (typeof userId !== 'string') return c.json({ error: 'Người dùng không hợp lệ.' }, 400)
+    const result = await social.requestFriend(kv, auth.user.id, userId)
+    await addNotification(
+      userId,
+      'system',
+      result === 'accepted' ? 'Đã thành bạn bè' : 'Lời mời kết bạn',
+      result === 'accepted'
+        ? `${auth.profile.name} đã chấp nhận kết bạn.`
+        : `${auth.profile.name} (@${auth.profile.username}) muốn kết bạn với bạn.`,
+    )
+    return c.json({ result, social: await buildSocial(auth.user.id) })
+  }),
+)
+
+app.post(
+  `${prefix}/friends/accept`,
+  socialRoute(async (c, auth) => {
+    const { userId } = await c.req.json()
+    if (typeof userId !== 'string') return c.json({ error: 'Người dùng không hợp lệ.' }, 400)
+    await social.acceptFriend(kv, auth.user.id, userId)
+    await addNotification(userId, 'system', 'Đã thành bạn bè', `${auth.profile.name} đã chấp nhận kết bạn.`)
+    return c.json({ social: await buildSocial(auth.user.id) })
+  }),
+)
+
+app.post(
+  `${prefix}/friends/remove`,
+  socialRoute(async (c, auth) => {
+    const { userId } = await c.req.json()
+    if (typeof userId !== 'string') return c.json({ error: 'Người dùng không hợp lệ.' }, 400)
+    await social.removeFriend(kv, auth.user.id, userId)
+    return c.json({ social: await buildSocial(auth.user.id) })
+  }),
+)
+
+app.post(
+  `${prefix}/feed`,
+  socialRoute(async (c, auth) => {
+    const body = await c.req.json()
+    const text = social.cleanPostText(body.text)
+    if (body.shareLastSession === true) {
+      const sessions = await kv.get(`focus-sessions:${auth.user.id}`)
+      const last = Array.isArray(sessions) ? sessions[sessions.length - 1] : null
+      if (!last) return c.json({ error: 'Bạn chưa có phiên học nào để chia sẻ.' }, 400)
+      await social.addPost(kv, auth.user.id, {
+        kind: 'session',
+        text,
+        minutes: last.minutes,
+        plantId: last.plantId ?? null,
+        taskName: last.taskName,
+      })
+    } else {
+      if (!text) return c.json({ error: 'Hãy viết vài chữ trước khi chia sẻ.' }, 400)
+      await social.addPost(kv, auth.user.id, { kind: 'post', text })
+    }
+    return c.json({ social: await buildSocial(auth.user.id) })
+  }),
+)
+
+app.post(
+  `${prefix}/feed/:authorId/:postId/like`,
+  socialRoute(async (c, auth) => {
+    await social.toggleLike(kv, auth.user.id, c.req.param('authorId'), c.req.param('postId'))
+    return c.json({ social: await buildSocial(auth.user.id) })
+  }),
+)
+
+app.delete(
+  `${prefix}/feed/:postId`,
+  socialRoute(async (c, auth) => {
+    await social.deletePost(kv, auth.user.id, c.req.param('postId'))
+    return c.json({ social: await buildSocial(auth.user.id) })
+  }),
+)
+
+app.post(
+  `${prefix}/gardens`,
+  socialRoute(async (c, auth) => {
+    const body = await c.req.json()
+    const garden = await social.createGarden(kv, auth.user.id, body.name, body.memberIds ?? [])
+    for (const memberId of garden.memberIds.filter((id) => id !== auth.user.id))
+      await addNotification(memberId, 'system', 'Vườn chung mới', `${auth.profile.name} đã mời bạn vào vườn "${garden.name}".`)
+    return c.json({ garden, social: await buildSocial(auth.user.id) })
+  }),
+)
+
+app.post(
+  `${prefix}/gardens/:id/invite`,
+  socialRoute(async (c, auth) => {
+    const { userId } = await c.req.json()
+    if (typeof userId !== 'string') return c.json({ error: 'Người dùng không hợp lệ.' }, 400)
+    const garden = await social.inviteToGarden(kv, auth.user.id, c.req.param('id'), userId)
+    await addNotification(userId, 'system', 'Vườn chung mới', `${auth.profile.name} đã mời bạn vào vườn "${garden.name}".`)
+    return c.json({ social: await buildSocial(auth.user.id) })
+  }),
+)
+
+app.post(
+  `${prefix}/gardens/:id/leave`,
+  socialRoute(async (c, auth) => {
+    await social.leaveGarden(kv, auth.user.id, c.req.param('id'))
+    return c.json({ social: await buildSocial(auth.user.id) })
+  }),
+)
+
+app.post(
+  `${prefix}/friends/:id/nudge`,
+  socialRoute(async (c, auth) => {
+    const friendId = c.req.param('id')
+    const { friends } = await social.getFriendState(kv, auth.user.id)
+    if (!friends.includes(friendId)) return c.json({ error: 'Chỉ nhắc được bạn bè.' }, 403)
+    const key = `nudge:${auth.user.id}:${friendId}`
+    if ((await kv.get(key)) === getTodayDateKey()) return c.json({ error: 'Hôm nay bạn đã nhắc người này rồi.' }, 429)
+    await kv.set(key, getTodayDateKey())
+    await addNotification(friendId, 'system', 'Bạn bè nhắc bạn đi học', `${auth.profile.name} đang chờ bạn vào trồng cây cùng đấy!`)
+    return c.json({ ok: true })
+  }),
+)
+
+app.post(
+  `${prefix}/friends/:id/cheer`,
+  socialRoute(async (c, auth) => {
+    const friendId = c.req.param('id')
+    const { friends } = await social.getFriendState(kv, auth.user.id)
+    if (!friends.includes(friendId)) return c.json({ error: 'Chỉ cổ vũ được bạn bè.' }, 403)
+    await addNotification(friendId, 'system', 'Có người cổ vũ bạn', `${auth.profile.name} gửi bạn một tràng pháo tay 👏`)
+    return c.json({ ok: true })
+  }),
+)
+
+app.post(
+  `${prefix}/challenges`,
+  socialRoute(async (c, auth) => {
+    const { friendId } = await c.req.json()
+    if (typeof friendId !== 'string') return c.json({ error: 'Người dùng không hợp lệ.' }, 400)
+    const today = getTodayDateKey()
+    await social.createChallenge(kv, auth.user.id, friendId, today, shiftDateKey(today, 6))
+    await addNotification(friendId, 'system', 'Lời thách đấu 7 ngày', `${auth.profile.name} thách bạn xem ai học nhiều hơn trong 7 ngày tới!`)
+    return c.json({ social: await buildSocial(auth.user.id) })
+  }),
+)
+
+app.post(
+  `${prefix}/gardens/join`,
+  socialRoute(async (c, auth) => {
+    const { code } = await c.req.json()
+    await social.joinGardenByCode(kv, auth.user.id, code)
+    return c.json({ social: await buildSocial(auth.user.id) })
+  }),
+)
+
+app.get(
+  `${prefix}/users/:id/profile`,
+  socialRoute(async (c, auth) => {
+    const id = c.req.param('id')
+    const profile = (await kv.get(`profile:${id}`)) as Profile | undefined
+    if (!profile) return c.json({ error: 'Không tìm thấy người dùng.' }, 404)
+    const [sessions, claims, state] = await Promise.all([getSessions(id), getClaims(id), social.getFriendState(kv, auth.user.id)])
+    const done = sessions.filter((item) => item.status !== 'failed')
+    const today = getTodayDateKey()
+    const weekly = await minutesBetween([id], shiftDateKey(today, -6), today)
+    return c.json({
+      user: publicUser(profile, weekly.get(id) ?? 0),
+      relation: id === auth.user.id ? 'self' : social.relationOf(state, id),
+      badges: claims.badges,
+      treeCount: done.length,
+      recentTrees: done.slice(-30).map((item) => ({ id: item.id, plantId: item.plantId, minutes: item.minutes, completedAt: item.completedAt })),
+    })
+  }),
+)
 
 Deno.serve(app.fetch)

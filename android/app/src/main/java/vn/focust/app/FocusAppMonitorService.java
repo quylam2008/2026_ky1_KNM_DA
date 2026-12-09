@@ -29,6 +29,8 @@ public class FocusAppMonitorService extends Service {
     public static final String ACTION_LEAVE_RED_APP = "vn.focust.app.LEAVE_RED_APP";
     public static final String EXTRA_APPS = "apps";
     public static final String EXTRA_DURATION_SECONDS = "durationSeconds";
+    public static final String EXTRA_TOTAL_SECONDS = "totalSeconds";
+    public static final String EXTRA_HOLO_STATE = "holoState";
     public static final String EXTRA_RED_APP_NAME = "redAppName";
     public static final String EXTRA_ALERT_NOTIFICATION_ID = "alertNotificationId";
     public static final String PREFERENCES_NAME = "focust_focus_monitor_state";
@@ -39,25 +41,44 @@ public class FocusAppMonitorService extends Service {
     private static final int SERVICE_NOTIFICATION_ID = 4310;
     private static final long POLL_INTERVAL_MS = 1000;
     private static final long ALERT_COOLDOWN_MS = 15000;
-    private static final long RED_APP_CHOICE_TIMEOUT_MS = 5000;
+    // Vùng Đỏ: cảnh báo ngay, phớt lờ quá RED_GRACE_SECONDS thì cây héo hẳn sau RED_WILT_SECONDS.
+    // Vùng Vàng và app/web chưa xếp vùng: được OUT_GRACE_SECONDS (3 phút), sau đó héo dần trong WILT_SECONDS.
+    // Vùng Xanh: dùng thoải mái. Héo hẳn thì phiên học kết thúc. Quay lại: cây tươi lại hết trong RECOVER_SECONDS.
+    static final int RED_GRACE_SECONDS = 10;
+    static final int RED_WILT_SECONDS = 10;
+    static final int OUT_GRACE_SECONDS = 180;
+    private static final int WILT_SECONDS = 60;
+    private static final int RECOVER_SECONDS = 60;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Map<String, TrackedApp> trackedApps = new HashMap<>();
     private final Map<String, Long> lastAlerts = new HashMap<>();
-    private final Map<Integer, Runnable> pendingRedChoices = new HashMap<>();
     private UsageStatsManager usageStatsManager;
     private long lastQueryTime;
     private long expiresAt;
+    private long startedAt;
+    private int durationSeconds;
+    private int totalSeconds;
+    private String foregroundPackage;
+    private String alertedKey;
+    private int outSeconds;
+    // Trang web đang mở, do FocusWebWatcher (Trợ năng) cập nhật; chỉ dùng khi browserPackage đang ở trước.
+    static volatile String browserPackage;
+    static volatile String browserHost;
+    // static: tạm dừng thì service dừng, chạy tiếp vẫn giữ mức héo cũ (tạm dừng = cây không đổi).
+    private static double wilt;
 
     private final Runnable poller = new Runnable() {
         @Override
         public void run() {
             long now = System.currentTimeMillis();
             if (now >= expiresAt) {
+                HoloPlantLink.send(FocusAppMonitorService.this, HoloPlantLink.DONE, 100, 0);
                 stopSelf();
                 return;
             }
             inspectUsageEvents(now);
+            if (updatePlant(now)) return;
             handler.postDelayed(this, POLL_INTERVAL_MS);
         }
     };
@@ -72,6 +93,15 @@ public class FocusAppMonitorService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent == null || ACTION_STOP.equals(intent.getAction())) {
+            int holoState = intent == null ? -1 : intent.getIntExtra(EXTRA_HOLO_STATE, -1);
+            if (holoState == HoloPlantLink.PAUSED) {
+                HoloPlantLink.send(this, holoState, progress(System.currentTimeMillis()), (int) Math.round(wilt));
+            } else if (holoState == HoloPlantLink.WILTED) {
+                // Service đã tự dừng vì héo hẳn thì cây trên mô hình đã héo sẵn, không gửi lại.
+                if (totalSeconds > 0) HoloPlantLink.send(this, HoloPlantLink.IDLE, progress(System.currentTimeMillis()), 100);
+            } else if (holoState >= 0) {
+                HoloPlantLink.send(this, holoState, holoState == HoloPlantLink.DONE ? 100 : 0, 0);
+            }
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -97,11 +127,18 @@ public class FocusAppMonitorService extends Service {
             return START_NOT_STICKY;
         }
 
-        int durationSeconds = intent.getIntExtra(EXTRA_DURATION_SECONDS, 0);
-        if (trackedApps.isEmpty() || durationSeconds <= 0) {
+        durationSeconds = intent.getIntExtra(EXTRA_DURATION_SECONDS, 0);
+        if (durationSeconds <= 0) {
             stopSelf();
             return START_NOT_STICKY;
         }
+        totalSeconds = Math.max(durationSeconds, intent.getIntExtra(EXTRA_TOTAL_SECONDS, durationSeconds));
+        startedAt = System.currentTimeMillis();
+        foregroundPackage = null;
+        alertedKey = null;
+        outSeconds = 0;
+        if (durationSeconds == totalSeconds) wilt = 0;  // phiên mới; chạy tiếp sau tạm dừng thì giữ nguyên
+        HoloPlantLink.send(this, HoloPlantLink.FOCUS, progress(startedAt), (int) Math.round(wilt));
 
         expiresAt = System.currentTimeMillis() + durationSeconds * 1000L;
         getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE)
@@ -123,7 +160,8 @@ public class FocusAppMonitorService extends Service {
             JSONObject item = apps.getJSONObject(i);
             String identifier = item.optString("identifier");
             String group = item.optString("group");
-            if (identifier.isEmpty() || (!"red".equals(group) && !"yellow".equals(group))) continue;
+            if (identifier.isEmpty()
+                || (!"red".equals(group) && !"yellow".equals(group) && !"green".equals(group))) continue;
             trackedApps.put(identifier, new TrackedApp(item.optString("name", identifier), group));
         }
     }
@@ -158,27 +196,49 @@ public class FocusAppMonitorService extends Service {
         while (events.hasNextEvent()) {
             events.getNextEvent(event);
             int eventType = event.getEventType();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                && eventType == UsageEvents.Event.SCREEN_NON_INTERACTIVE) {
+                foregroundPackage = null;  // tắt màn hình thì không tính là đang dùng app Đỏ
+                continue;
+            }
             boolean foregroundEvent = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
                 ? eventType == UsageEvents.Event.ACTIVITY_RESUMED
                 : eventType == UsageEvents.Event.MOVE_TO_FOREGROUND;
             if (!foregroundEvent) continue;
 
-            TrackedApp app = trackedApps.get(event.getPackageName());
-            if (app != null) postAppAlert(event.getPackageName(), app, now);
+            foregroundPackage = event.getPackageName();
         }
         lastQueryTime = now;
     }
 
-    private void postAppAlert(String packageName, TrackedApp app, long now) {
-        Long lastAlert = lastAlerts.get(packageName);
+    /** Vùng của thứ đang mở: trang web (nếu trình duyệt ở trước và web đã xếp vùng) rồi mới đến app. */
+    private String currentKey() {
+        if (foregroundPackage == null) return null;
+        String host = foregroundPackage.equals(browserPackage) ? browserHost : null;
+        if (host != null) {
+            for (String domain = host; domain.contains("."); domain = domain.substring(domain.indexOf('.') + 1)) {
+                if (trackedApps.containsKey("web:" + domain)) return "web:" + domain;
+            }
+        }
+        return foregroundPackage;
+    }
+
+    static String groupOf(TrackedApp app) {
+        return app == null ? "yellow" : app.group;
+    }
+
+    private void postAppAlert(String key, TrackedApp app, long now) {
+        Long lastAlert = lastAlerts.get(key);
         if (lastAlert != null && now - lastAlert < ALERT_COOLDOWN_MS) return;
-        lastAlerts.put(packageName, now);
+        lastAlerts.put(key, now);
+        String packageName = key;
 
         boolean redApp = "red".equals(app.group);
-        String title = redApp ? "Bạn đang mở app Đỏ" : "Nhắc bạn quay lại tập trung";
+        String kind = key.startsWith("web:") ? "trang web" : "app";
+        String title = redApp ? "Thoát ngay! " + app.name + " thuộc vùng Đỏ" : app.name + " thuộc vùng Vàng";
         String body = redApp
-            ? "Có 5 giây để chọn. Hết giờ sẽ chọn Tiếp tục và đặt lại timer."
-            : app.name + " thuộc vùng Vàng bạn đã chọn.";
+            ? "Còn " + RED_GRACE_SECONDS + " giây để rời " + kind + " này, nếu không cây sẽ héo và phiên học kết thúc."
+            : "Bạn có " + (OUT_GRACE_SECONDS / 60) + " phút, sau đó cây bắt đầu héo.";
         int notificationId = 5000 + (packageName.hashCode() & 0x3fff);
         ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE))
             .notify(
@@ -194,24 +254,63 @@ public class FocusAppMonitorService extends Service {
                     redApp
                 )
             );
-        if (redApp) scheduleRedAppChoice(app.name, notificationId);
     }
 
-    private void scheduleRedAppChoice(String appName, int notificationId) {
-        Runnable previous = pendingRedChoices.remove(notificationId);
-        if (previous != null) handler.removeCallbacks(previous);
-        Runnable timeout = () -> {
-            pendingRedChoices.remove(notificationId);
-            resolveRedAppChoice(appName, notificationId, true);
-            stopSelf();
-        };
-        pendingRedChoices.put(notificationId, timeout);
-        handler.postDelayed(timeout, RED_APP_CHOICE_TIMEOUT_MS);
+    private int progress(long now) {
+        if (totalSeconds <= 0) return 0;
+        long done = totalSeconds - durationSeconds + (now - startedAt) / 1000;
+        return (int) Math.min(100, done * 100 / totalSeconds);
+    }
+
+    /** Cập nhật mức héo mỗi giây và gửi sang HoloPlant. Trả về true nếu cây héo hẳn và phiên đã dừng. */
+    private boolean updatePlant(long now) {
+        String key = currentKey();
+        TrackedApp app = key == null ? null : trackedApps.get(key);
+        String group = groupOf(app);
+        boolean out = key != null
+            && !key.equals(getPackageName())
+            && !"green".equals(group);
+        if (out && !key.equals(alertedKey)) {
+            // Đổi sang app/web khác thì đếm lại từ đầu theo luật của vùng mới.
+            alertedKey = key;
+            outSeconds = 0;
+            if (app != null) postAppAlert(key, app, now);
+        }
+        if (out) {
+            boolean red = "red".equals(group);
+            int grace = red ? RED_GRACE_SECONDS : OUT_GRACE_SECONDS;
+            outSeconds++;
+            if (!red && outSeconds == grace - 30) postOutWarning();
+            if (outSeconds > grace) wilt = Math.min(100, wilt + 100.0 / (red ? RED_WILT_SECONDS : WILT_SECONDS));
+            if (wilt >= 100) {
+                HoloPlantLink.send(this, HoloPlantLink.FOCUS, progress(now), 100);
+                String name = app != null ? app.name : key;
+                resolveRedAppChoice(name, 5000 + (key.hashCode() & 0x3fff), true);
+                stopSelf();
+                return true;
+            }
+        } else {
+            outSeconds = 0;
+            alertedKey = null;
+            wilt = Math.max(0, wilt - 100.0 / RECOVER_SECONDS);
+        }
+        HoloPlantLink.send(this, HoloPlantLink.FOCUS, progress(now), (int) Math.round(wilt));
+        return false;
+    }
+
+    private void postOutWarning() {
+        ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).notify(
+            SERVICE_NOTIFICATION_ID + 1,
+            buildNotification(
+                "Quay lại học nhé!",
+                "Còn 30 giây nữa cây HoloPlant sẽ bắt đầu héo.",
+                ALERT_CHANNEL_ID,
+                false
+            )
+        );
     }
 
     private void resolveRedAppChoice(String appName, int notificationId, boolean resetTimer) {
-        Runnable timeout = pendingRedChoices.remove(notificationId);
-        if (timeout != null) handler.removeCallbacks(timeout);
         if (resetTimer && appName != null && !appName.isEmpty()) {
             getSharedPreferences(PREFERENCES_NAME, MODE_PRIVATE)
                 .edit()
@@ -223,8 +322,8 @@ public class FocusAppMonitorService extends Service {
         if (notificationId != 0 && notifications != null) notifications.cancel(notificationId);
         if (resetTimer && appName != null && !appName.isEmpty()) {
             Notification resetNotification = buildNotification(
-                "Bộ đếm đã được reset",
-                "App Đỏ " + appName + " đã reset bộ đếm.",
+                "Cây đã héo, phiên học kết thúc",
+                "Cây đã héo vì ở lại " + appName + " quá lâu. Mở Focust để bắt đầu phiên mới.",
                 ALERT_CHANNEL_ID,
                 false,
                 null,
@@ -294,13 +393,13 @@ public class FocusAppMonitorService extends Service {
             );
             builder.addAction(
                 android.R.drawable.ic_media_play,
-                "Tiếp tục (reset timer)",
+                "Ở lại (cây héo)",
                 resetPendingIntent
             );
             if (launchIntent != null) {
                 builder.addAction(
                     android.R.drawable.ic_menu_close_clear_cancel,
-                    "Rời app Đỏ",
+                    "Rời khỏi đây",
                     pendingIntent
                 );
             }
@@ -332,13 +431,6 @@ public class FocusAppMonitorService extends Service {
     @Override
     public void onDestroy() {
         handler.removeCallbacks(poller);
-        NotificationManager notifications =
-            (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        for (Map.Entry<Integer, Runnable> entry : pendingRedChoices.entrySet()) {
-            handler.removeCallbacks(entry.getValue());
-            if (notifications != null) notifications.cancel(entry.getKey());
-        }
-        pendingRedChoices.clear();
         trackedApps.clear();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE);

@@ -33,6 +33,11 @@
   letter-spacing: -0.035em;
 }
 
+@media (min-width: 1024px) {
+  /* Thanh menu bên trái dính khi cuộn trang nên không cắt nội dung. */
+  .app-shell.app-shell { overflow: visible; }
+}
+
 @media (min-width: 700px) {
   .app-shell {
     margin-top: 24px;
@@ -78,4 +83,148 @@
 
 .figma-bypass-link:focus {
   transform: translateY(0);
+}
+
+@keyframes throw-in {
+  0% { transform: translateX(0) rotate(0); opacity: 0; }
+  10% { opacity: 1; }
+  70% { transform: translateX(var(--dx)) rotate(var(--rot)); opacity: 1; }
+  100% { transform: translateX(var(--dx)) translateY(40px) rotate(var(--rot)) scale(1.3); opacity: 0; }
+}
+.throw-item {
+  opacity: 0;
+  animation: throw-in 1.5s cubic-bezier(.2,.7,.3,1) forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .throw-item { animation-duration: .01s; }
+}
+
+/* Cây: lá đung đưa, mọc lên khi đổi giai đoạn, cánh hoa/lá rơi, héo thì ngả nâu và rũ xuống. */
+.plant-animated .plant-sway {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: plant-sway 4.5s ease-in-out infinite;
+}
+.plant-animated .plant-grow {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: plant-grow .9s cubic-bezier(.2,1.4,.4,1);
+}
+.plant-animated .plant-petal {
+  animation: plant-petal 4s ease-in infinite;
+  opacity: 0;
+}
+.plant-wilted {
+  filter: saturate(.25) sepia(.55) brightness(.82);
+}
+.plant-wilted .plant-sway {
+  animation: none;
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transform: rotate(9deg) scaleY(.92);
+}
+@keyframes plant-sway {
+  0%, 100% { transform: rotate(-1.6deg); }
+  50% { transform: rotate(1.6deg); }
+}
+@keyframes plant-grow {
+  from { transform: scale(.55); opacity: .2; }
+  to { transform: scale(1); opacity: 1; }
+}
+@keyframes plant-petal {
+  0% { transform: translate(0, -30px) rotate(0); opacity: 0; }
+  15% { opacity: 1; }
+  100% { transform: translate(14px, 18px) rotate(160deg); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .plant-animated .plant-sway, .plant-animated .plant-grow, .plant-animated .plant-petal { animation: none; }
+}
+
+/* Bảng trượt từ dưới lên (điện thoại) hoặc hộp giữa màn hình (máy tính). */
+.sheet-backdrop { animation: sheet-fade .18s ease-out; }
+.sheet-panel { animation: sheet-up .28s cubic-bezier(.2, .9, .3, 1.05); }
+@media (min-width: 640px) { .sheet-panel { animation-name: sheet-pop; } }
+@keyframes sheet-fade { from { opacity: 0 } }
+@keyframes sheet-up { from { transform: translateY(40px); opacity: 0 } }
+@keyframes sheet-pop { from { transform: scale(.96); opacity: 0 } }
+
+/* Đồng hồ cát: --p là phần thời gian đã trôi (0 → 1). */
+.hourglass-top { transform-origin: 50% 100%; transform: scaleY(calc(1 - var(--p, 0))); transform-box: fill-box; }
+.hourglass-bottom { transform-origin: 50% 100%; transform: scaleY(var(--p, 0)); transform-box: fill-box; }
+
+.watered { filter: saturate(1.35) drop-shadow(0 0 8px rgba(90, 170, 220, .55)); }
+
+.range { appearance: none; height: 6px; border-radius: 999px; background: #dbe4da; outline: none; }
+.range::-webkit-slider-thumb { appearance: none; width: 20px; height: 20px; border-radius: 50%; background: var(--accent, #d8bb64); border: 3px solid #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .25); }
+.range::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--accent, #d8bb64); border: 3px solid #fff; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-backdrop, .sheet-panel { animation: none; }
+}
+
+/* Chủ đề màu: màu chính của app đi theo --brand do người dùng chọn.
+   Đặt ngoài @layer để thắng lớp tiện ích của Tailwind. */
+.bg-\[\#174d38\], .bg-\[\#173f31\] { background-color: var(--brand, #174d38); }
+.text-\[\#174d38\] { color: var(--brand, #174d38); }
+.ring-\[\#174d38\] { --tw-ring-color: var(--brand, #174d38); }
+
+/* Chế độ tối: đổi các nền sáng và chữ đậm sang tông tối. */
+[data-dark] { color-scheme: dark; }
+[data-dark] .bg-white, [data-dark] .bg-white\/95, [data-dark] .bg-\[\#f8faf6\],
+[data-dark] .bg-\[\#fbfdfa\] { background-color: #1c2430; }
+[data-dark] :is(.bg-\[\#f3f6f2\], .bg-\[\#eef3ed\], .bg-\[\#eaf0e9\], .bg-\[\#f5f7f3\], .bg-\[\#f3f7f2\],
+  .bg-\[\#f0f4ef\], .bg-\[\#edf3e9\], .bg-\[\#eaf2e8\], .bg-\[\#e7f1e8\], .bg-\[\#e2ede2\], .bg-\[\#e6ede5\],
+  .bg-\[\#dcebdd\], .bg-\[\#edf1ed\]) { background-color: #253041; }
+[data-dark] :is(.bg-\[\#fff0ed\], .bg-\[\#fff6e3\], .bg-\[\#fff6e7\], .bg-\[\#fff2dc\], .bg-\[\#fff7e6\],
+  .bg-\[\#fff3ce\]) { background-color: #3a3024; }
+[data-dark] :is(.text-\[\#173e2f\], .text-\[\#315140\], .text-\[\#2b4a3c\], .text-\[\#275a43\]) { color: #e7edf6; }
+[data-dark] :is(.text-\[\#557163\], .text-\[\#5d6f64\], .text-\[\#4c6156\], .text-\[\#4e745f\], .text-\[\#3f7258\]) { color: #b7c3d4; }
+[data-dark] :is(.text-\[\#8b968f\], .text-\[\#7c8b82\], .text-\[\#839087\], .text-\[\#819087\], .text-\[\#8a968f\],
+  .text-\[\#a1ada6\], .text-\[\#748279\], .text-\[\#6f8277\], .text-\[\#7d8c83\], .text-\[\#829087\], .text-\[\#94a099\]) { color: #8794a8; }
+[data-dark] .text-\[\#174d38\] { color: var(--accent); }
+[data-dark] :is(.border-\[\#dfe7df\], .border-\[\#e5ebe4\], .border-\[\#eef1ed\], .border-\[\#e2e9e2\], .border-\[\#e8ece7\],
+  .divide-\[\#eef1ed\] > *) { border-color: #2c3646; }
+[data-dark] :is(.text-\[\#143f30\], .text-\[\#214b39\], .text-\[\#315442\], .text-\[\#315f49\], .text-\[\#285f49\]) { color: #e7edf6; }
+[data-dark] :is(.text-\[\#718078\], .text-\[\#738078\], .text-\[\#7b857f\], .text-\[\#9aa49e\], .text-\[\#a0aaa4\], .text-\[\#8a978f\]) { color: #8794a8; }
+[data-dark] :is(.bg-\[\#e6f0e6\], .bg-\[\#dfe8de\], .bg-\[\#e2e8e1\], .bg-\[\#edf1ec\], .bg-\[\#fde8e4\], .bg-\[\#d5ddd4\]) { background-color: #253041; }
+[data-dark] .bg-white\/70 { background-color: rgba(255, 255, 255, .07); }
+[data-dark] :is(.border-\[\#efd9d5\], .border-\[\#c9d4c8\]) { border-color: #3a4558; }
+[data-dark] input, [data-dark] textarea { color: #e7edf6; }
+[data-dark] ::placeholder { color: #6c7a8f; }
+
+/* Chế độ tối: các màu còn lại, sinh tự động theo độ sáng. */
+[data-dark] :is(.bg-\[\#f6f8f5\], .bg-\[\#fbfcf9\], .bg-\[\#fbfcfa\]) { background-color: #1c2430; }
+[data-dark] :is(.bg-\[\#d9e9d8\], .bg-\[\#dce3e1\], .bg-\[\#e5eee4\], .bg-\[\#e5efe4\], .bg-\[\#e8ede8\], .bg-\[\#e8eee7\], .bg-\[\#e8efe7\], .bg-\[\#e8f3ea\], .bg-\[\#eaf1e8\], .bg-\[\#edf2ec\], .bg-\[\#edf3ed\], .bg-\[\#edf5ea\], .bg-\[\#eff6ed\], .bg-\[\#f0f4ed\], .bg-\[\#f1f4ee\], .bg-\[\#f2f5ef\]) { background-color: #253041; }
+[data-dark] :is(.bg-\[\#f7e8c6\], .bg-\[\#fde9e5\], .bg-\[\#fff3da\]) { background-color: #3a3024; }
+[data-dark] :is(.bg-\[\#e3f1fb\], .bg-\[\#eaf2fb\]) { background-color: #1f3346; }
+[data-dark] :is(.text-\[\#163d2f\], .text-\[\#244b38\], .text-\[\#285b43\], .text-\[\#2c4f73\], .text-\[\#2c6a95\], .text-\[\#2e684d\], .text-\[\#37634d\], .text-\[\#3d5347\], .text-\[\#3d7055\], .text-\[\#416650\], .text-\[\#4f625b\]) { color: #e7edf6; }
+[data-dark] :is(.text-\[\#2f7d57\], .text-\[\#4d715e\], .text-\[\#4d765f\], .text-\[\#4f8068\], .text-\[\#6b7b72\], .text-\[\#6f7b74\]) { color: #b7c3d4; }
+[data-dark] :is(.text-\[\#6d7f73\], .text-\[\#6f7e74\], .text-\[\#758079\], .text-\[\#75847b\], .text-\[\#75877c\], .text-\[\#79907f\], .text-\[\#7c8981\], .text-\[\#7d8b83\], .text-\[\#87938c\], .text-\[\#89958d\], .text-\[\#8b978f\], .text-\[\#8c816d\], .text-\[\#9aa39d\], .text-\[\#9aa59d\], .text-\[\#9ba69f\], .text-\[\#aeb8b0\]) { color: #8794a8; }
+[data-dark] :is(.text-\[\#5b430c\], .text-\[\#76510c\], .text-\[\#794421\], .text-\[\#7a5a1f\], .text-\[\#8a6a2c\], .text-\[\#8c694d\], .text-\[\#96712a\], .text-\[\#9a6b25\], .text-\[\#9e4c42\], .text-\[\#a3762e\], .text-\[\#a56a2e\], .text-\[\#b3574a\], .text-\[\#b36a2e\], .text-\[\#b37a24\], .text-\[\#bc574a\]) { color: #e0b866; }
+[data-dark] :is(.border-\[\#d7e5d7\], .border-\[\#e0e5df\], .border-\[\#e3e9e2\], .border-\[\#e4eae3\], .border-\[\#e6ebe5\], .border-\[\#edf0ec\]) { border-color: #2c3646; }
+[data-dark] :is(.from-\[\#e9f3e4\], .from-\[\#dcebd6\]) { background-image: linear-gradient(to bottom, #2b4034, #1d3127); }
+[data-dark] .bg-white\/35 { background-color: rgba(255, 255, 255, .06); }
+[data-dark] :is(.text-\[\#b3574a\], .text-\[\#9e4c42\], .text-\[\#bc574a\], .text-\[\#de6a55\], .text-\[\#d9604c\]) { color: #f08a7a; }
+[data-dark] :is(.text-\[\#2f7d57\], .text-\[\#2e684d\], .text-\[\#285f49\]) { color: #6fcf97; }
+[data-dark] :is(.text-\[\#2c6a95\], .text-\[\#2c4f73\]) { color: #8cc4f0; }
+[data-dark] .bg-\[\#f8faf6\] { background-color: #151b25; }
+
+/* Tưới cây mỗi 10% phiên: bình nghiêng, nước rơi, rồi mờ dần. */
+.water-burst { animation: water-fade 2.4s ease-out forwards; }
+.water-can { transform-box: view-box; transform-origin: 90px 24px; animation: can-tilt 2.4s ease-in-out forwards; }
+.water-drop { opacity: 0; animation: drop-fall .75s ease-in 3; }
+@keyframes water-fade { 0%, 82% { opacity: 1 } 100% { opacity: 0 } }
+@keyframes can-tilt {
+  0% { transform: translate(14px, -10px); opacity: 0 }
+  15% { transform: translate(0, 0); opacity: 1 }
+  30%, 78% { transform: rotate(-26deg) }
+  100% { transform: rotate(0); opacity: 0 }
+}
+@keyframes drop-fall {
+  0% { transform: translate(0, 0); opacity: 0 }
+  20% { opacity: 1 }
+  100% { transform: translate(-2px, 58px); opacity: 0 }
+}
+@media (prefers-reduced-motion: reduce) {
+  .water-can, .water-drop { animation: none; }
 }
